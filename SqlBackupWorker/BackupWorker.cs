@@ -347,7 +347,11 @@ namespace SqlBackupWorker
                     Log("VERSAO_ATUAL ou UPDATE_URL não configurados no monitor — nenhuma ação.");
                     return;
                 }
-                if (remoteVersion == localVersion)
+                // Só atualiza se a versão remota for MAIOR que a local.
+                // Evita downgrade acidental caso o servidor esteja desatualizado.
+                if (Version.TryParse(remoteVersion, out var vRemota) &&
+                    Version.TryParse(localVersion,  out var vLocal)  &&
+                    vRemota <= vLocal)
                 {
                     Log($"Versão já atualizada ({localVersion}) — nenhuma ação.");
                     return;
