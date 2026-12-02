@@ -1,0 +1,90 @@
+========================================================
+  SqlBackup Monitor — API + Painel
+  .NET 8 + PostgreSQL (Render.com)
+========================================================
+
+ESTRUTURA
+---------
+  SqlBackupMonitor/       ← projeto da API
+    Program.cs            ← endpoints
+    Models/BackupLog.cs   ← modelo de dados
+    wwwroot/index.html    ← painel web (SPA)
+    SqlBackupMonitor.csproj
+  Dockerfile              ← build Docker para o Render
+  render.yaml             ← configuração do Render (infra como código)
+  deploy.sh               ← script de deploy (Linux/Mac/WSL)
+  publicar.bat            ← build dos .exe locais (Windows)
+
+ENDPOINTS DA API
+----------------
+  POST /api/backup          ← evento detalhado (TelegramClient.cs)
+  POST /evento              ← status em tempo real (MonitorClient.cs)
+
+  GET  /api/historico       ← histórico filtrado
+       ?limit=100
+       &banco=food
+       &tipo=Erro|OK|Alerta
+       &cliente=ABC
+       &estrategia=Simple|Full
+       &de=2026-01-01
+       &ate=2026-03-31
+
+  GET  /api/resumo          ← último evento por banco (cards)
+  GET  /api/bancos          ← lista de bancos únicos
+  GET  /api/tamanho         ← série temporal (gráfico)
+       ?banco=food&dias=30
+  GET  /api/alertas         ← últimos erros e alertas
+       ?limite=50
+  GET  /api/stats           ← contadores OK/Erro/Alerta
+       ?banco=food&dias=30
+  GET  /api/shrinks         ← histórico de shrinks de log
+       ?banco=food&dias=90
+  GET  /api/memoria         ← ajustes de memória e alertas PLE
+       ?banco=food&dias=30
+
+CAMPOS NOVOS (v2)
+-----------------
+  Estrategia   : Simple | Full
+  TipoOperacao : Diferencial | Log | Full | Diferencial (âncora) |
+                 ShrinkLog | ShrinkLogFalhou | AjusteMemoria |
+                 PressaoMemoria | MudancaParaSimple | MudancaParaFull |
+                 FalhaFullPreSimple
+
+VARIÁVEIS DE AMBIENTE (Render)
+-------------------------------
+  DATABASE_URL   → string de conexão PostgreSQL (gerada automaticamente
+                   pelo Render ao criar o banco via render.yaml)
+  API_KEY        → chave que o SqlBackup.exe envia no header X-Api-Key
+                   Deve ser a MESMA configurada em appsettings.json
+
+PRIMEIRA INSTALAÇÃO
+--------------------
+  1. Push do repositório para o GitHub
+  2. No Render: New > Blueprint > selecionar o repositório
+     (render.yaml cria o Web Service + PostgreSQL automaticamente)
+  3. No painel do Render: configurar API_KEY manualmente
+     (Settings > Environment > Add Environment Variable)
+  4. A migration do banco é automática — roda no startup da API
+
+ATUALIZAR (após mudanças no código)
+------------------------------------
+  Windows (WSL ou Git Bash):
+    ./deploy.sh "descrição da mudança"
+
+  Manual:
+    git add -A
+    git commit -m "mensagem"
+    git push origin main
+    → Render detecta o push e faz deploy automático (~2 min)
+
+TESTAR LOCALMENTE
+-----------------
+  1. Definir variável DATABASE_URL com sua connection string
+  2. cd SqlBackupMonitor
+  3. dotnet run
+  4. Abrir http://localhost:5000
+
+  Ou via Docker:
+    docker build -t sqlbackup-monitor .
+    docker run -e DATABASE_URL="..." -e API_KEY="dev" -p 10000:10000 sqlbackup-monitor
+========================================================

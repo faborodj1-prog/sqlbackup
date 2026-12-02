@@ -1,0 +1,6 @@
+2. estrategia e tipoOperacao no Monitor API (MonitorClient.cs)
+O payload do /evento agora inclui:
+json{
+  "estrategia":  "Simple" | "Full",
+  "tipoOperacao": "Diferencial" | "Log" | "Full" | "Diferencial (âncora)"
+}

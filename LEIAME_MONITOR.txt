@@ -1,0 +1,89 @@
+=====================================================
+  SqlBackup Monitor — Painel Web Remoto
+  Deploy gratuito no Render.com
+=====================================================
+
+ARQUITETURA
+-----------
+  SqlBackup.exe (cliente, no servidor do cliente)
+      │  POST /evento  →  Render.com (servidor gratuito)
+      │                        │
+  Você (navegador)  ←  GET /  ┘  painel atualiza a cada 30s
+
+
+O QUE VOCÊ PRECISA
+-------------------
+  - Conta no GitHub (para hospedar o código do servidor)
+  - Conta no Render.com (gratuito, sem cartão de crédito)
+  - A pasta SqlBackupMonitor\ (inclusa neste ZIP)
+
+
+PASSO A PASSO
+-------------
+
+1. GITHUB — Criar repositório
+   a. Acesse github.com → New repository
+   b. Nome: sqlbackup-monitor  (pode ser privado)
+   c. Faça upload dos arquivos da pasta SqlBackupMonitor\:
+        app.py
+        requirements.txt
+        render.yaml
+
+2. RENDER.COM — Deploy
+   a. Acesse render.com → New → Web Service
+   b. Conecte sua conta GitHub e selecione o repositório
+   c. Render detecta o render.yaml automaticamente
+   d. Clique "Create Web Service"
+   e. Aguarde o build (~2 minutos)
+
+3. RENDER.COM — Pegar a API Key
+   a. No painel do serviço → Environment
+   b. Copie o valor de API_KEY
+      (foi gerado automaticamente pelo render.yaml)
+
+4. RENDER.COM — URL do painel
+   a. A URL aparece no topo: ex: https://sqlbackup-monitor.onrender.com
+   b. Abra no navegador — o painel já está no ar!
+
+5. SQLBACKUPCONFIG — Configurar o monitor
+   a. Abra SqlBackupConfig.exe → aba "📡 Monitor Remoto"
+   b. Marque "Habilitar envio de eventos"
+   c. Cole a URL do Render.com
+   d. Cole a API Key
+   e. Digite o nome do cliente (ex: "Restaurante ABC")
+   f. Clique "🔗 Testar Conexão" — deve aparecer ✔
+   g. Clique "💾 Salvar"
+
+6. PRONTO!
+   Após o próximo backup, o painel web exibirá o status.
+   Acesse de qualquer dispositivo com internet.
+
+
+LIMITES DO PLANO GRATUITO (Render.com)
+---------------------------------------
+  - Servidor "hiberna" após 15 min sem requisições
+    → O backup acorda automaticamente ao enviar evento
+    → Primeira requisição pode demorar ~30s
+  - 750 horas/mês de uptime (suficiente para uso normal)
+  - 1GB de disco para o banco SQLite
+  - Sem limite de eventos (SQLite local)
+
+  Para uso em produção com múltiplos clientes (5+),
+  considere o plano Starter ($7/mês) que não hiberna.
+
+
+SEGURANÇA
+----------
+  - Comunicação via HTTPS (Render fornece certificado)
+  - API Key gerada aleatoriamente (256 bits)
+  - Painel público (sem autenticação de leitura)
+    → Se quiser proteger o painel, adicione uma senha
+       de leitura no app.py (disponível sob pedido)
+
+
+MÚLTIPLOS CLIENTES
+-------------------
+  O mesmo servidor suporta múltiplos clientes.
+  Cada cliente usa a mesma URL e API Key,
+  mas um "Nome do cliente" diferente na configuração.
+  O painel exibe um card separado por cliente.

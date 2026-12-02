@@ -1,0 +1,91 @@
+=====================================================
+  SqlBackup — Sistema de Backup SQL Server
+  Versão: 2.0 | .NET 8 Self-Contained x86
+=====================================================
+
+ARQUIVOS
+--------
+  SqlBackup.exe        Motor de backup (roda em background)
+  SqlBackupConfig.exe  Painel de configuração (interface gráfica)
+  appsettings.json     Arquivo de configuração (editado pelo painel)
+
+
+INSTALAÇÃO
+----------
+1. Copie os 3 arquivos para uma pasta no servidor
+   Sugerido: C:\Infototal\SqlBackup\
+
+2. Execute SqlBackupConfig.exe como Administrador
+   (botão direito → Executar como administrador)
+
+3. Configure as 4 abas:
+   📅 Agendamento  — dias de FULL, horário do FULL, intervalo incremental
+   🗄 Banco        — instância SQL, usuário, senha
+   📁 Pastas       — onde salvar os backups, retenção
+   🔧 Manutenção   — DBCC CHECKDB, reorganização de índices
+
+4. Clique "💾 Salvar"
+
+5. Na aba Agendamento, clique "⚙ Criar / Atualizar Tarefa"
+   → Isso registra o SqlBackup.exe no Agendador do Windows
+
+
+ESTRUTURA DE PASTAS DE BACKUP
+------------------------------
+  PastaBase\
+    ciclo_DDMMYYYY\         Pasta do ciclo ativo (DDMMYYYY = data do FULL inicial)
+      food_full_DDMMYYYY.bak    Backup FULL base
+      food_inc_DDMMYYHHmm.bak   Backups incrementais (diferenciais)
+      food_final_DDMMYYHHmm.bak Diferencial final antes de compactar
+      rotinaquebrada.txt         Marcador de quebra por FULL externo
+    zip\
+      DDMMYYYY.zip          Ciclo fechado normalmente
+      quebra_DDMMYYYY.zip   Ciclo interrompido por FULL externo
+    backup_salvo\           Cópias de segurança em caso de corrupção
+
+
+LÓGICA DO CICLO (v2.0 — baseado no FULL)
+-----------------------------------------
+  O ciclo começa EXATAMENTE quando um FULL é executado e dura até
+  que o próximo FULL seja executado (dia de FULL + horário do FULL).
+
+  Exemplo — FULL configurado: Segunda, Quarta, Sexta às 09:00
+
+    Segunda  08:59 → ainda ciclo da Sexta anterior (incremental)
+    Segunda  09:00 → NOVO CICLO → FULL criado → pasta ciclo_Segunda
+    Terça    10:00 → incremental (ciclo da Segunda continua)
+    Quarta   08:59 → incremental (ciclo da Segunda AINDA ativo)
+    Quarta   09:00 → fecha ciclo da Segunda + NOVO CICLO → FULL
+    ...
+
+  Regra: o ciclo só avança quando chega a hora do próximo FULL.
+  Não existe "virada de dia" — apenas "virada de FULL".
+
+  IMPORTANTE: O campo "Início do Ciclo" foi removido da interface.
+  O início do ciclo agora é sempre igual ao Horário do FULL configurado.
+
+
+QUEBRA DE CICLO (único meio de interromper antes do FULL)
+----------------------------------------------------------
+  Ocorre quando um backup FULL externo (feito manualmente ou por outra
+  ferramenta) é detectado no msdb com data mais recente que o FULL local.
+
+  Ao detectar:
+    1. Gera diferencial final do ciclo atual (preserva tudo)
+    2. Compacta ciclo atual como quebra_DDMMYYYY.zip
+    3. Recria pasta limpa
+    4. Copia o FULL externo como nova base do ciclo
+    5. Incrementais continuam normalmente até o próximo FULL planejado
+
+
+LOGS
+----
+  Os logs ficam em PastaBase\logs\DDMMYYYY.log
+  A aba "🧪 Teste & Log" do painel mostra o log em tempo real
+
+
+MIGRAÇÃO DA v1.x para v2.0
+---------------------------
+  O campo HoraInicioCiclo do appsettings.json NÃO é mais usado.
+  Pode ser removido manualmente do arquivo JSON sem impacto.
+  Se presente, será ignorado pelo motor de backup.

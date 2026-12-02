@@ -1,0 +1,39 @@
+# Build / publish
+bin/
+obj/
+dist/
+dist-homolo/
+*.user
+*.suo
+.vs/
+
+# Dados locais de runtime (nunca commitar)
+*.db
+*.db-shm
+*.db-wal
+update.log
+ultimo_status.json
+sqlserver_profile.json
+
+# Configurações com credenciais reais (cada cliente tem o seu)
+# O appsettings.json do projeto (template sem credenciais) É commitado
+SqlBackup/bin/**/appsettings.json
+SqlBackupConfig/bin/**/appsettings.json
+
+# Pasta legada / experimentos
+Nova pasta/
+
+# Projeto separado com próprio git
+SqlXmlMonitor/
+
+# Arquivos binários/compactados desnecessários
+*.rar
+*.zip
+
+# Logs gerados localmente
+logs/
+*.log
+
+# Pacotes NuGet restaurados
+.nuget/
+packages/

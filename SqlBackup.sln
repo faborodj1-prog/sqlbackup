@@ -1,0 +1,26 @@
+
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SqlBackup", "SqlBackup\SqlBackup.csproj", "{B1C2D3E4-F5A6-7890-BCDE-F01234567891}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SqlBackupConfig", "SqlBackupConfig\SqlBackupConfig.csproj", "{C2D3E4F5-A6B7-8901-CDEF-012345678902}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SqlBackupTray", "SqlBackupTray\SqlBackupTray.csproj", "{2B5C1231-49F7-4282-8A3F-11E417478499}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SqlBackupWorker", "SqlBackupWorker\SqlBackupWorker.csproj", "{D3E4F5A6-B7C8-9012-DEF0-123456789013}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{B1C2D3E4-F5A6-7890-BCDE-F01234567891}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B1C2D3E4-F5A6-7890-BCDE-F01234567891}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C2D3E4F5-A6B7-8901-CDEF-012345678902}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C2D3E4F5-A6B7-8901-CDEF-012345678902}.Release|Any CPU.Build.0 = Release|Any CPU
+		{2B5C1231-49F7-4282-8A3F-11E417478499}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2B5C1231-49F7-4282-8A3F-11E417478499}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D3E4F5A6-B7C8-9012-DEF0-123456789013}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D3E4F5A6-B7C8-9012-DEF0-123456789013}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

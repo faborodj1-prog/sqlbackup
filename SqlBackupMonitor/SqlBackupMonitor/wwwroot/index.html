@@ -1,0 +1,2072 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SqlBackup Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg:      #1a1d25;
+    --surface: #222835;
+    --border:  #2d3142;
+    --border2: #3a4052;
+    --text:    #e8ecf5;
+    --muted:   #8b95a8;
+    --ok:      #10b981;
+    --erro:    #f87171;
+    --alerta:  #fbbf24;
+    --accent:  #60a5fa;
+    --accent2: #818cf8;
+    --mono:    'JetBrains Mono', monospace;
+    --ui:      'Syne', sans-serif;
+  }
+
+  html[data-theme="light"] {
+    --bg:      #f0f4f9;
+    --surface: #f8f9fc;
+    --border:  #d9e2ed;
+    --border2: #c7d5e3;
+    --text:    #1a2642;
+    --muted:   #667085;
+    --ok:      #0f9e6a;
+    --erro:    #d63531;
+    --alerta:  #e5a500;
+    --accent:  #0b7fc5;
+    --accent2: #6b5dff;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { transition: background-color .3s ease, color .3s ease; }
+  body { background: var(--bg); color: var(--text); font-family: var(--mono); font-size: 13px; line-height: 1.6; min-height: 100vh; transition: background-color .3s ease, color .3s ease; }
+  body::before { content:''; position:fixed; inset:0; background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.04) 2px,rgba(0,0,0,.04) 4px); pointer-events:none; z-index:1000; }
+  html[data-theme="light"] body::before { background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(255,255,255,.03) 2px,rgba(255,255,255,.03) 4px); }
+
+  header { border-bottom:1px solid var(--border); padding:0 32px; display:flex; align-items:center; justify-content:space-between; height:56px; position:sticky; top:0; background:rgba(26,29,37,.95); backdrop-filter:blur(8px); z-index:100; transition: background-color .3s ease, box-shadow .3s ease; }
+  html[data-theme="light"] header { background:linear-gradient(180deg,rgba(248,249,252,.98) 0%,rgba(240,244,249,.96) 100%); box-shadow:0 1px 3px rgba(0,0,0,.05); }
+  .logo { font-family:var(--ui); font-weight:800; font-size:16px; letter-spacing:-.5px; display:flex; align-items:center; gap:10px; }
+  .logo-dot { width:8px; height:8px; background:var(--ok); border-radius:50%; animation:pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(1.3)} }
+  .header-right { display:flex; align-items:center; gap:16px; }
+  .last-update { color:var(--muted); font-size:11px; }
+  .btn-refresh { background:var(--surface); border:1px solid var(--border2); color:var(--text); font-family:var(--mono); font-size:11px; padding:5px 12px; cursor:pointer; border-radius:4px; transition:border-color .2s, background-color .3s; }
+  .btn-refresh:hover { border-color:var(--accent); color:var(--accent); }
+  .btn-theme { background:var(--surface); border:1px solid var(--border2); color:var(--text); width:32px; height:32px; cursor:pointer; border-radius:4px; display:flex; align-items:center; justify-content:center; transition:all .3s; font-size:14px; }
+  .btn-theme:hover { border-color:var(--accent); color:var(--accent); }
+
+  main { max-width:1400px; margin:0 auto; padding:28px 32px; display:flex; flex-direction:column; gap:28px; }
+
+  .section-title { font-family:var(--ui); font-size:11px; font-weight:600; letter-spacing:2px; text-transform:uppercase; color:var(--muted); margin-bottom:14px; display:flex; align-items:center; gap:8px; }
+  .section-title::after { content:''; flex:1; height:1px; background:var(--border); }
+
+  .filter-bar { background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:14px 18px; display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; box-shadow:0 1px 2px rgba(0,0,0,.05); transition:box-shadow .3s ease; }
+  html[data-theme="light"] .filter-bar { box-shadow:0 1px 3px rgba(0,0,0,.04); }
+  .fg { display:flex; flex-direction:column; gap:4px; }
+  .fg label { font-size:10px; color:var(--muted); font-weight:600; letter-spacing:1px; text-transform:uppercase; }
+  .fg input[type=text], .fg input[type=date] { background:var(--bg); border:1px solid var(--border2); color:var(--text); font-family:var(--mono); font-size:12px; padding:5px 10px; border-radius:4px; outline:none; height:30px; transition: border-color .2s ease; }
+  .fg input:focus { border-color:var(--accent); }
+  .fg input[type=text] { width:200px; }
+  .fg input[type=date] { width:140px; }
+  html[data-theme="light"] .fg input[type=date] { color-scheme:light; }
+  .period-btns { display:flex; gap:6px; align-items:flex-end; }
+  .period-btns button { height:30px; padding:0 12px; background:var(--bg); border:1px solid var(--border2); color:var(--muted); font-family:var(--mono); font-size:11px; border-radius:4px; cursor:pointer; transition:all .15s; }
+  .period-btns button:hover { border-color:var(--accent); color:var(--accent); }
+  .period-btns button.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .btn-clear { height:30px; padding:0 12px; background:transparent; border:1px solid var(--border2); color:var(--muted); font-family:var(--mono); font-size:11px; border-radius:4px; cursor:pointer; transition:all .15s; }
+  .btn-clear:hover { border-color:var(--erro); color:var(--erro); }
+
+  .cards-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:10px; max-height:calc(100vh - 280px); overflow-y:auto; padding-right:4px; }
+  .cards-grid::-webkit-scrollbar { width:4px; }
+  .cards-grid::-webkit-scrollbar-track { background:transparent; }
+  .cards-grid::-webkit-scrollbar-thumb { background:var(--border2); border-radius:2px; }
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:5px; padding:0; position:relative; overflow:hidden; transition:border-color .2s,transform .2s,opacity .25s,box-shadow .3s; cursor:pointer; user-select:none; box-shadow:0 1px 2px rgba(0,0,0,.05); }
+  html[data-theme="light"] .card { box-shadow:0 1px 3px rgba(0,0,0,.04); }
+  html[data-theme="light"] .card:hover { box-shadow:0 2px 6px rgba(0,0,0,.07); }
+  .card:hover { border-color:var(--accent); transform:translateY(-1px); }
+  .card.selected { border-color:var(--accent) !important; box-shadow:0 0 0 2px rgba(59,130,246,.25); transform:translateY(-1px); }
+  .card.dimmed { opacity:.3; filter:saturate(.2); }
+  .card::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; }
+  .card.ok::before             { background:var(--ok); }
+  .card.erro::before           { background:var(--erro); }
+  .card.alerta::before         { background:var(--alerta); }
+  .card.ciclo-atrasado { border-color:#f97316 !important; background:rgba(249,115,22,.06); animation:card-pulse-orange 3s ease-in-out infinite; }
+  .card.anom-vermelho   { border-color:#ef4444 !important; background:rgba(239,68,68,.07); animation:card-pulse-red 2.5s ease-in-out infinite; }
+  /* DBCC corruption — pulsação mais agressiva + borda mais grossa */
+  .card.corrupcao-dbcc  { border-color:#ef4444 !important; background:rgba(239,68,68,.11); animation:card-pulse-dbcc 1.6s ease-in-out infinite; }
+  .card.corrupcao-dbcc::before { background:linear-gradient(90deg,#b91c1c,#ef4444,#b91c1c) !important; background-size:200% !important; animation:dbcc-stripe 2s linear infinite !important; }
+  @keyframes card-pulse-dbcc{0%,100%{box-shadow:0 0 0 1px rgba(239,68,68,.3)}50%{box-shadow:0 0 0 5px rgba(239,68,68,.75),0 0 18px rgba(239,68,68,.25)}}
+  @keyframes dbcc-stripe{0%{background-position:0%}100%{background-position:200%}}
+  .card.open.ciclo-atrasado,.card.open.anom-vermelho,.card.open.corrupcao-dbcc { animation:none; }
+  /* badge ☠ DBCC */
+  .card-anom-badge.dbcc { background:rgba(239,68,68,.3); color:#ef4444; font-weight:900; letter-spacing:.4px; animation:blink 1s infinite; }
+  /* banner de corrupção no card body */
+  .corrupcao-banner { background:rgba(239,68,68,.13); border:1px solid rgba(239,68,68,.5); color:#ef4444; border-radius:4px; padding:8px 10px; margin-bottom:8px; font-size:10px; line-height:1.6; }
+  .corrupcao-banner strong { display:block; font-size:11px; margin-bottom:3px; letter-spacing:.3px; }
+  @keyframes card-pulse-orange{0%,100%{box-shadow:0 0 0 1px rgba(249,115,22,.25)}50%{box-shadow:0 0 0 3px rgba(249,115,22,.6)}}
+  @keyframes card-pulse-red{0%,100%{box-shadow:0 0 0 1px rgba(239,68,68,.25)}50%{box-shadow:0 0 0 3px rgba(239,68,68,.6)}}
+  .card.ciclo-atrasado::before { background:linear-gradient(90deg,#f97316,#f59e0b) !important; }
+  .card-ciclo { display:flex; align-items:center; gap:5px; font-size:9px; margin-top:6px; padding-top:6px; border-top:1px solid var(--border); color:var(--muted); flex-wrap:wrap; }
+  .ciclo-ok   { color:var(--ok); }
+  .ciclo-late { color:#f97316; font-weight:700; animation:blink 1.4s infinite; }
+  .ciclo-freq { background:rgba(99,102,241,.15); color:var(--accent2); border-radius:3px; padding:1px 6px; font-weight:600; white-space:nowrap; }
+  .ciclo-prox { color:var(--muted); margin-left:2px; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+  /* Badge estratégia */
+  .badge-est { font-size:9px; font-weight:700; padding:1px 7px; border-radius:20px; letter-spacing:.4px; white-space:nowrap; }
+  .badge-est.simple { background:rgba(34,197,94,.12);  color:var(--ok); }
+  .badge-est.full   { background:rgba(59,130,246,.15); color:var(--accent); }
+
+  .config-bar { background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:11px 18px; display:flex; flex-wrap:wrap; gap:14px; align-items:center; font-size:11px; color:var(--muted); }
+  .config-bar strong { color:var(--text); font-size:11px; }
+  .config-field { display:flex; align-items:center; gap:7px; }
+  .config-field label { font-size:10px; color:var(--muted); font-weight:600; letter-spacing:.8px; text-transform:uppercase; white-space:nowrap; }
+  .config-field input[type=number] { background:var(--bg); border:1px solid var(--border2); color:var(--text); font-family:var(--mono); font-size:12px; padding:3px 8px; border-radius:4px; outline:none; width:65px; height:26px; }
+  .config-field input:focus { border-color:var(--accent); }
+  .config-sep { width:1px; height:22px; background:var(--border2); }
+
+  .card-header { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px; }
+  .card-banco { font-family:var(--ui); font-size:13px; font-weight:600; color:var(--muted); }
+  .badge { font-size:10px; font-weight:600; padding:2px 8px; border-radius:20px; letter-spacing:.5px; }
+  .badge.ok     { background:rgba(34,197,94,.15);  color:var(--ok); }
+  .badge.erro   { background:rgba(239,68,68,.15);  color:var(--erro); }
+  .badge.alerta { background:rgba(245,158,11,.15); color:var(--alerta); }
+  .badge.info   { background:rgba(99,179,237,.15); color:#60a5fa; }
+
+  .card-cliente { font-family:var(--ui); font-size:13px; font-weight:800; color:var(--text); margin-bottom:2px; line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .card-doc     { font-size:10px; color:var(--accent); font-weight:600; margin-bottom:4px; letter-spacing:.3px; }
+  .card-banco-sub { font-size:10px; color:var(--muted); margin-bottom:8px; opacity:.7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .card-metrics { display:grid; grid-template-columns:1fr 1fr; gap:5px; padding-top:8px; border-top:1px solid var(--border); }
+  .metric label { display:block; font-size:9px; color:var(--muted); margin-bottom:1px; text-transform:uppercase; letter-spacing:.5px; }
+  .metric value { font-size:12px; font-weight:600; }
+  .express-bar { margin-top:8px; padding-top:8px; border-top:1px solid var(--border); }
+  .express-bar-label { display:flex; justify-content:space-between; font-size:9px; color:var(--muted); margin-bottom:4px; }
+  .express-track { height:3px; background:var(--border); border-radius:2px; overflow:hidden; }
+  .express-fill { height:100%; border-radius:2px; transition:width .6s ease; }
+  .card-ts  { font-size:9px; color:var(--muted); margin-top:6px; opacity:.5; }
+  .card-msg { font-size:9px; color:var(--muted); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+
+  .filter-banner { display:none; align-items:center; justify-content:space-between; gap:12px; background:rgba(59,130,246,.08); border:1px solid rgba(59,130,246,.25); border-radius:6px; padding:11px 18px; font-size:12px; }
+  .filter-banner.visible { display:flex; }
+  .filter-banner span { color:var(--muted); }
+  .filter-chip { display:inline-block; background:rgba(59,130,246,.15); border:1px solid rgba(59,130,246,.3); color:var(--accent); border-radius:20px; padding:1px 10px; font-size:10px; font-weight:600; margin-left:6px; }
+  .btn-deselect { background:transparent; border:1px solid rgba(59,130,246,.35); color:var(--accent); font-family:var(--mono); font-size:11px; padding:4px 12px; border-radius:4px; cursor:pointer; white-space:nowrap; transition:all .15s; }
+  .btn-deselect:hover { background:rgba(59,130,246,.12); }
+
+  .chart-container { background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:20px 24px; transition:border-color .25s, box-shadow .3s ease; box-shadow:0 1px 2px rgba(0,0,0,.05); }
+  html[data-theme="light"] .chart-container { box-shadow:0 1px 3px rgba(0,0,0,.04); }
+  .chart-container.hl { border-color:rgba(59,130,246,.4); }
+  .chart-toolbar { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; flex-wrap:wrap; gap:10px; }
+  .chart-canvas-wrap { position:relative; height:240px; }
+  select { background:var(--bg); border:1px solid var(--border2); color:var(--text); font-family:var(--mono); font-size:11px; padding:5px 10px; border-radius:4px; outline:none; cursor:pointer; }
+  select:focus { border-color:var(--accent); }
+
+  .table-container { background:var(--surface); border:1px solid var(--border); border-radius:6px; overflow:hidden; transition:border-color .25s, box-shadow .3s ease; box-shadow:0 1px 2px rgba(0,0,0,.05); }
+  html[data-theme="light"] .table-container { box-shadow:0 1px 3px rgba(0,0,0,.04); }
+  .table-container.hl { border-color:rgba(59,130,246,.4); }
+  .table-toolbar { display:flex; align-items:center; gap:10px; padding:14px 18px; border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  table { width:100%; border-collapse:collapse; }
+  thead th { font-family:var(--ui); font-size:10px; font-weight:600; letter-spacing:1.5px; text-transform:uppercase; color:var(--muted); padding:10px 14px; text-align:left; border-bottom:1px solid var(--border); background:rgba(0,0,0,.2); white-space:nowrap; }
+  tbody tr { border-bottom:1px solid var(--border); transition:background .15s; cursor:pointer; }
+  tbody tr:hover { background:rgba(59,130,246,.05); }
+  tbody tr:last-child { border-bottom:none; }
+  tr.hist-row.expanded { background:rgba(59,130,246,.07); }
+  .exp-arrow { display:inline-block; width:13px; transition:transform .15s ease; color:var(--muted); }
+  tr.hist-row.expanded .exp-arrow { transform:rotate(90deg); color:var(--text); }
+  tr.hist-detail { cursor:default; background:rgba(255,255,255,.015); }
+  tr.hist-detail:hover { background:rgba(255,255,255,.015); }
+  tr.hist-detail td { padding:16px 24px; border-bottom:1px solid var(--border); }
+  .hist-detail-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:12px 26px; }
+  .hist-detail-grid .full { grid-column:1/-1; }
+  .hist-detail-grid label { display:block; font-family:var(--ui); font-size:9px; letter-spacing:1.5px; text-transform:uppercase; color:var(--muted); margin-bottom:4px; }
+  .hist-detail-grid .val { font-size:12px; color:var(--text); word-break:break-word; line-height:1.5; }
+  .hist-detail-drives { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; padding-top:14px; border-top:1px solid var(--border); }
+  .cli-link:hover { text-decoration:underline; }
+  td { padding:8px 14px; font-size:12px; vertical-align:middle; }
+  td.muted { color:var(--muted); font-size:11px; }
+
+  .loader { display:flex; align-items:center; justify-content:center; gap:8px; padding:40px; color:var(--muted); font-size:12px; }
+  .spin { width:14px; height:14px; border:2px solid var(--border2); border-top-color:var(--accent); border-radius:50%; animation:spin .7s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  ::-webkit-scrollbar { width:6px; height:6px; }
+  ::-webkit-scrollbar-track { background:var(--bg); }
+  ::-webkit-scrollbar-thumb { background:var(--border2); border-radius:3px; }
+
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.7); backdrop-filter:blur(4px); z-index:500; display:none; align-items:center; justify-content:center; padding:20px; }
+  .overlay.open { display:flex; }
+  .modal { background:var(--surface); border:1px solid var(--border2); border-radius:8px; width:min(960px,96vw); max-height:90vh; display:flex; flex-direction:column; box-shadow:0 24px 80px rgba(0,0,0,.6); }
+  .modal-header { padding:18px 22px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; flex-shrink:0; }
+  .modal-header h2 { font-family:var(--ui); font-size:15px; font-weight:800; }
+  .modal-close { background:transparent; border:1px solid var(--border2); color:var(--muted); width:30px; height:30px; border-radius:4px; font-size:16px; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:all .15s; }
+  .modal-close:hover { border-color:var(--erro); color:var(--erro); }
+  .modal-body { padding:18px 22px; overflow-y:auto; flex:1; display:flex; flex-direction:column; gap:16px; }
+  .modal-chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { background:var(--bg); border:1px solid var(--border2); border-radius:4px; padding:4px 12px; font-size:11px; color:var(--muted); }
+  .chip b { color:var(--text); }
+  .modal-stats { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+  .stat { background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:12px 16px; text-align:center; }
+  .stat-v { font-family:var(--ui); font-size:24px; font-weight:800; }
+  .stat-l { font-size:10px; color:var(--muted); margin-top:2px; letter-spacing:1px; text-transform:uppercase; }
+  .modal-period { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .modal-period label { font-size:10px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:1px; }
+  .modal-period input[type=date] { background:var(--bg); border:1px solid var(--border2); color:var(--text); font-family:var(--mono); font-size:11px; padding:4px 8px; border-radius:4px; height:28px; outline:none; color-scheme:dark; }
+  .modal-period input:focus { border-color:var(--accent); }
+  .modal-period button { height:28px; padding:0 10px; background:var(--bg); border:1px solid var(--border2); color:var(--muted); font-family:var(--mono); font-size:11px; border-radius:4px; cursor:pointer; transition:all .15s; }
+  .modal-period button:hover { border-color:var(--accent); color:var(--accent); }
+  .modal-period button.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+
+  @media(max-width:640px) { header{padding:0 16px} main{padding:16px} .modal-stats{grid-template-columns:repeat(2,1fr)} }
+
+  /* ── CARD COMPACTO ── */
+  .card-head-compact { display:flex; align-items:center; gap:6px; padding:8px 10px 3px; cursor:pointer; }
+  .card-status-dot { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+  .card-status-dot.ok     { background:var(--ok); }
+  .card-status-dot.erro   { background:var(--erro); box-shadow:0 0 5px var(--erro); }
+  .card-status-dot.alerta { background:var(--alerta); }
+  .card-status-dot.laranja{ background:#f97316; animation:blink 1.4s infinite; }
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
+  .card-nome-compact { font-family:var(--ui); font-size:11px; font-weight:700; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1; line-height:1.3; }
+  .card-anom-badge { font-size:8px; font-weight:700; padding:1px 5px; border-radius:10px; flex-shrink:0; white-space:nowrap; }
+  .card-anom-badge.laranja { background:rgba(249,115,22,.2); color:#f97316; }
+  .card-anom-badge.vermelho { background:rgba(239,68,68,.2); color:#ef4444; }
+  /* CNPJ copiável */
+  .card-cnpj {
+    font-size:9px; color:var(--accent); font-weight:600; letter-spacing:.3px;
+    padding:0 10px 3px; display:flex; align-items:center; gap:4px;
+    cursor:pointer; user-select:all; transition:color .15s;
+  }
+  .card-cnpj:hover { color:var(--ok); }
+  .cnpj-copy-icon { font-size:9px; opacity:0; transition:opacity .15s; }
+  .card-cnpj:hover .cnpj-copy-icon { opacity:.6; }
+  .cnpj-copied { color:var(--ok) !important; opacity:1 !important; }
+  /* banco sub */
+  .card-banco-compact { font-size:9px; color:var(--muted); padding:0 10px 4px; opacity:.65; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  /* hint */
+  .expand-hint { font-size:8px; color:var(--muted); text-align:center; padding:1px 0 6px; opacity:.3; letter-spacing:.3px; transition:opacity .15s; }
+  .card:hover .expand-hint { opacity:.6; }
+  .card.open .expand-hint { display:none; }
+  /* body expandido */
+  .card-body { display:none; padding:10px 12px 12px; border-top:1px solid var(--border); }
+  .card.open .card-body { display:block; }
+  /* detalhe anomalia no body */
+  .anom-detail { margin-bottom:8px; padding:6px 8px; border-radius:4px; font-size:10px; line-height:1.5; }
+  .anom-detail.laranja  { background:rgba(249,115,22,.12); border:1px solid rgba(249,115,22,.3); color:#f97316; }
+  .anom-detail.vermelho { background:rgba(239,68,68,.12);  border:1px solid rgba(239,68,68,.3);  color:#ef4444; }
+  .card-tempo { font-size:8px; color:var(--muted); opacity:.5; margin-left:3px; }
+
+  /* ── ADMIN PANEL ── */
+  .btn-admin { background:var(--surface); border:1px solid var(--border2); color:var(--muted);
+    font-family:var(--mono); font-size:11px; padding:5px 12px; cursor:pointer;
+    border-radius:4px; transition:border-color .2s; }
+  .btn-admin:hover { border-color:#f59e0b; color:#f59e0b; }
+  /* Modal dois painéis */
+  .admin-modal { background:var(--surface); border:1px solid var(--border2); border-radius:8px;
+    width:min(960px,96vw); max-height:92vh; display:flex; flex-direction:column;
+    box-shadow:0 24px 80px rgba(0,0,0,.7); }
+  .admin-2panel { display:flex; flex:1; overflow:hidden; min-height:0; }
+  /* Painel esquerdo: lista de clientes */
+  .admin-left { width:230px; flex-shrink:0; border-right:1px solid var(--border);
+    display:flex; flex-direction:column; overflow:hidden; }
+  .admin-left-header { padding:12px 12px 8px; border-bottom:1px solid var(--border); flex-shrink:0; }
+  .admin-left-title { font-family:var(--ui); font-size:10px; font-weight:700; letter-spacing:1.5px;
+    text-transform:uppercase; color:var(--muted); margin-bottom:8px; }
+  .admin-search { width:100%; height:28px; background:var(--bg); border:1px solid var(--border2);
+    color:var(--text); font-family:var(--mono); font-size:11px; padding:0 8px;
+    border-radius:4px; outline:none; }
+  .admin-search:focus { border-color:var(--accent); }
+  .admin-cliente-list { flex:1; overflow-y:auto; }
+  .admin-cliente-list::-webkit-scrollbar { width:3px; }
+  .admin-cliente-list::-webkit-scrollbar-thumb { background:var(--border2); }
+  .admin-cliente-item { padding:8px 12px; cursor:pointer; border-bottom:1px solid var(--border);
+    transition:background .15s; border-left:2px solid transparent; }
+  .admin-cliente-item:hover { background:rgba(59,130,246,.07); }
+  .admin-cliente-item.sel { background:rgba(59,130,246,.1); border-left-color:var(--accent); }
+  .admin-cli-nome { font-family:var(--ui); font-size:11px; font-weight:700; color:var(--text);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .admin-cli-cnpj { font-size:9px; color:var(--accent); margin-top:1px; }
+  .admin-cli-meta { font-size:9px; color:var(--muted); margin-top:2px; display:flex; gap:6px; align-items:center; }
+  .admin-cli-badge { font-size:8px; padding:1px 5px; border-radius:8px;
+    background:rgba(34,197,94,.15); color:var(--ok); white-space:nowrap; }
+  /* Painel direito: formulário */
+  .admin-right { flex:1; overflow-y:auto; padding:18px 20px; display:flex; flex-direction:column; gap:12px; }
+  .admin-right-empty { flex:1; display:flex; align-items:center; justify-content:center;
+    color:var(--muted); font-size:11px; opacity:.5; text-align:center; padding:20px; }
+  /* Form */
+  .admin-tabs { display:flex; gap:4px; margin-bottom:16px; flex-wrap:wrap; }
+  .admin-tab-btn { height:28px; padding:0 12px; background:var(--bg); border:1px solid var(--border2);
+    color:var(--muted); font-family:var(--mono); font-size:11px; border-radius:4px; cursor:pointer; transition:all .15s; }
+  .admin-tab-btn.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .admin-tab-content { display:none; }
+  .admin-tab-content.active { display:block; }
+  .admin-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .admin-field { display:flex; flex-direction:column; gap:4px; }
+  .admin-field label { font-size:10px; color:var(--muted); font-weight:600; letter-spacing:.8px; text-transform:uppercase; }
+  .admin-field input[type=text],
+  .admin-field input[type=number],
+  .admin-field input[type=time],
+  .admin-field select { background:var(--bg); border:1px solid var(--border2); color:var(--text);
+    font-family:var(--mono); font-size:12px; padding:5px 10px; border-radius:4px; outline:none; height:30px; }
+  .admin-field input:focus, .admin-field select:focus { border-color:var(--accent); }
+  .admin-field .hint { font-size:9px; color:var(--muted); opacity:.6; margin-top:1px; }
+  .admin-dias { display:flex; gap:6px; flex-wrap:wrap; }
+  .admin-dia-btn { height:26px; padding:0 10px; background:var(--bg); border:1px solid var(--border2);
+    color:var(--muted); font-family:var(--mono); font-size:10px; border-radius:4px; cursor:pointer; transition:all .15s; }
+  .admin-dia-btn.sel { background:rgba(59,130,246,.2); border-color:var(--accent); color:var(--accent); font-weight:700; }
+  .admin-sep { height:1px; background:var(--border); margin:14px 0; }
+  .admin-actions { display:flex; gap:10px; flex-wrap:wrap; padding-top:14px; border-top:1px solid var(--border); }
+  .btn-save   { flex:1; height:34px; background:var(--accent); border:none; color:#fff;
+    font-family:var(--mono); font-size:12px; border-radius:4px; cursor:pointer; font-weight:600; transition:opacity .15s; }
+  .btn-save:hover { opacity:.85; }
+  .btn-del    { height:34px; padding:0 16px; background:transparent; border:1px solid var(--erro);
+    color:var(--erro); font-family:var(--mono); font-size:12px; border-radius:4px; cursor:pointer; transition:all .15s; }
+  .btn-del:hover { background:rgba(239,68,68,.1); }
+  .admin-status { font-size:10px; padding:3px 10px; border-radius:20px; font-weight:600; white-space:nowrap; }
+  .admin-status.ativa  { background:rgba(34,197,94,.15); color:var(--ok); }
+  .admin-status.local  { background:rgba(107,114,128,.15); color:var(--muted); }
+  .admin-msg { font-size:11px; padding:8px 12px; border-radius:4px; margin-top:4px; display:none; }
+  .admin-msg.ok   { background:rgba(34,197,94,.1);  border:1px solid rgba(34,197,94,.3);  color:var(--ok);   display:block; }
+  .admin-msg.err  { background:rgba(239,68,68,.1);  border:1px solid rgba(239,68,68,.3);  color:var(--erro); display:block; }
+  .admin-msg.info { background:rgba(96,165,250,.1); border:1px solid rgba(96,165,250,.3); color:#60a5fa;     display:block; }
+  .admin-msg.warn { background:rgba(251,191,36,.1); border:1px solid rgba(251,191,36,.3); color:#fbbf24;    display:block; }
+
+  /* ── CARD BODY — seções adicionais ── */
+  .card-section-title { font-size:8px; color:var(--muted); font-weight:700; letter-spacing:1px;
+    text-transform:uppercase; margin:10px 0 4px; opacity:.6; }
+  .card-sched { display:grid; grid-template-columns:auto 1fr; gap:2px 8px; font-size:9px; }
+  .card-sched-key { color:var(--muted); white-space:nowrap; }
+  .card-sched-val { color:var(--text); font-weight:600; }
+  /* Sub-linhas de manutenção (DBCC / Índices) */
+  .maint-sub  { font-size:9px; font-weight:400; margin-top:2px; line-height:1.5; }
+  .maint-ok   { color:var(--ok); }
+  .maint-err  { color:var(--erro); }
+  .maint-warn { color:var(--alerta); }
+  .maint-none { color:var(--muted); font-style:italic; }
+  .maint-next { color:var(--muted); }
+  .card-disk { margin-top:8px; padding-top:8px; border-top:1px solid var(--border); }
+  .card-disk-bar-label { display:flex; justify-content:space-between; font-size:9px;
+    color:var(--muted); margin-bottom:4px; }
+  .card-disk-track { height:3px; background:var(--border); border-radius:2px; overflow:hidden; }
+  .card-disk-fill  { height:100%; border-radius:2px; transition:width .6s ease; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo"><div class="logo-dot"></div>SqlBackup Monitor</div>
+  <div class="header-right">
+    <span class="last-update" id="lastUpdate">—</span>
+    <button class="btn-theme" onclick="toggleTheme()" title="Alternar tema" id="themeBtn">🌙</button>
+    <button class="btn-admin"   onclick="abrirLoginAdmin()" title="Configuração remota por banco">⚙ Config</button>
+    <button class="btn-refresh" onclick="carregarTudo()">↺ Atualizar</button>
+  </div>
+</header>
+
+<main>
+
+  <!-- FILTROS GLOBAIS -->
+  <section>
+    <div class="section-title">Filtros</div>
+    <div class="filter-bar">
+      <div class="fg">
+        <label>Cliente</label>
+        <input type="text" id="fCliente" placeholder="Nome ou documento..." oninput="aplicarFiltroCliente()"/>
+      </div>
+      <div class="fg">
+        <label>De</label>
+        <input type="date" id="fDe" onchange="limparPeriodoBtns();carregarHistorico()"/>
+      </div>
+      <div class="fg">
+        <label>Até</label>
+        <input type="date" id="fAte" onchange="limparPeriodoBtns();carregarHistorico()"/>
+      </div>
+      <div class="period-btns">
+        <button id="btnHoje"   onclick="setPeriodo('hoje')">Hoje</button>
+        <button id="btnMes"    onclick="setPeriodo('mes')">Este mês</button>
+        <button id="btnMesAnt" onclick="setPeriodo('mesant')">Mês anterior</button>
+      </div>
+      <button class="btn-clear" onclick="limparFiltros()">✕ Limpar</button>
+    </div>
+  </section>
+
+  <!-- CONFIG CICLO -->
+  <section>
+    <div class="section-title">Configurações de Monitoramento</div>
+    <div class="config-bar">
+      <strong>⚙ Alerta de ciclo</strong>
+      <div class="config-sep"></div>
+      <div class="config-field">
+        <label>Tolerância</label>
+        <input type="number" id="cfgTolerancia" value="30" min="5" max="120" onchange="aplicarFiltroCliente()"/>
+        <span>min após o ciclo</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- CARDS STATUS -->
+  <section>
+    <div class="section-title">Status Atual por Banco <span style="font-family:var(--mono);font-size:10px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--muted)">— clique para expandir</span></div>
+    <div style="display:flex;gap:14px;align-items:center;font-size:10px;color:var(--muted);margin-bottom:10px;flex-wrap:wrap"><span style="display:flex;align-items:center;gap:5px"><span style="width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block"></span>Normal</span><span style="display:flex;align-items:center;gap:5px"><span style="width:7px;height:7px;border-radius:50%;background:#f97316;display:inline-block"></span>Alerta</span><span style="display:flex;align-items:center;gap:5px"><span style="width:7px;height:7px;border-radius:50%;background:var(--erro);display:inline-block"></span>Crítico</span></div>
+    <div class="cards-grid" id="cardsContainer">
+      <div class="loader"><div class="spin"></div> Carregando...</div>
+    </div>
+  </section>
+
+  <!-- BANNER FILTRO ATIVO -->
+  <div class="filter-banner" id="filterBanner">
+    <span>🔍 Filtrando por: <span id="bannerLabel"></span></span>
+    <button class="btn-deselect" onclick="desselecionarCard()">✕ Limpar seleção</button>
+  </div>
+
+  <!-- GRÁFICO -->
+  <section>
+    <div class="section-title" id="chartTitle">Tamanho do Banco ao Longo do Tempo</div>
+    <div class="chart-container" id="chartContainer">
+      <div class="chart-toolbar">
+        <!-- Modo sem seleção: selects de banco e período -->
+        <div id="chartToolbarNormal" style="display:flex;gap:10px;align-items:center;">
+          <select id="selectBancoGrafico" onchange="carregarGrafico()">
+            <option value="">Todos os bancos</option>
+          </select>
+          <select id="selectDias" onchange="carregarGrafico()">
+            <option value="7">Últimos 7 dias</option>
+            <option value="30" selected>Últimos 30 dias</option>
+            <option value="90">Últimos 90 dias</option>
+          </select>
+        </div>
+        <!-- Modo com cliente selecionado -->
+        <div id="chartToolbarCliente" style="display:none;align-items:center;gap:10px;">
+          <span style="font-family:var(--ui);font-weight:800;font-size:13px;color:var(--text)" id="chartClienteLabel">—</span>
+          <span style="font-size:10px;color:var(--muted)" id="chartBancoLabel"></span>
+          <select id="selectDias2" onchange="document.getElementById('selectDias').value=this.value;carregarGrafico()">
+            <option value="7">Últimos 7 dias</option>
+            <option value="30" selected>Últimos 30 dias</option>
+            <option value="90">Últimos 90 dias</option>
+          </select>
+        </div>
+        <div style="display:flex;gap:16px;font-size:11px;color:var(--muted);">
+          <span><span style="color:var(--accent);">●</span> Dados (GB)</span>
+          <span><span style="color:var(--ok);">●</span> Log (GB)</span>
+        </div>
+      </div>
+      <div class="chart-canvas-wrap"><canvas id="chartTamanho"></canvas></div>
+    </div>
+  </section>
+
+  <!-- HISTÓRICO -->
+  <section>
+    <div class="section-title">Histórico de Eventos</div>
+    <div class="table-container" id="tableContainer">
+      <div class="table-toolbar">
+        <select id="filtroTipo" onchange="carregarHistorico()">
+          <option value="">Todos os tipos</option>
+          <option value="OK">✅ OK</option>
+          <option value="Erro">🚨 Erro</option>
+          <option value="Alerta">⚠️ Alerta</option>
+        </select>
+        <select id="filtroBanco" onchange="if(!cardSelecionado) carregarHistorico()">
+          <option value="">Todos os bancos</option>
+        </select>
+        <select id="filtroEstrategia" onchange="carregarHistorico()">
+          <option value="">Todas as estratégias</option>
+          <option value="Simple">Simple</option>
+          <option value="Full">Full</option>
+        </select>
+        <select id="filtroLimit" onchange="carregarHistorico()">
+          <option value="50">50 registros</option>
+          <option value="100" selected>100 registros</option>
+          <option value="500">500 registros</option>
+        </select>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr>
+            <th>Data/Hora</th><th>Tipo</th><th>Cliente</th>
+            <th>Banco</th><th>Estratégia</th><th>Operação</th>
+            <th>Freq.</th><th>Próx. Execução</th>
+            <th>Dados GB</th><th>Log GB</th><th>Status</th>
+          </tr></thead>
+          <tbody id="tabelaHistorico">
+            <tr><td colspan="11" class="loader"><div class="spin"></div> Carregando...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- MODAL DETALHE CLIENTE -->
+<div class="overlay" id="overlay" onclick="fecharOverlay(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="modalTitulo">Detalhe do Cliente</h2>
+      <button class="modal-close" onclick="fecharModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="modal-chips" id="modalChips"></div>
+      <div class="modal-stats" id="modalStats"></div>
+      <div class="modal-period">
+        <label>Período:</label>
+        <input type="date" id="mDe"  onchange="limparModalBtns();renderModalTabela()"/>
+        <input type="date" id="mAte" onchange="limparModalBtns();renderModalTabela()"/>
+        <button id="mBtnHoje"   onclick="setModalPeriodo('hoje')">Hoje</button>
+        <button id="mBtnSemana" onclick="setModalPeriodo('semana')" class="active">Esta semana</button>
+        <button id="mBtnMes"    onclick="setModalPeriodo('mes')">Este mês</button>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr>
+            <th>Data/Hora</th><th>Tipo</th><th>Banco</th>
+            <th>Estratégia</th><th>Operação</th><th>Ciclo</th>
+            <th>Arquivo</th><th>Dados GB</th><th>Log GB</th><th>Status</th>
+          </tr></thead>
+          <tbody id="modalTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── MODAL PAINEL ADMIN (dois painéis) ─────────────────────────── -->
+<div class="overlay" id="adminPanelOverlay" onclick="fecharPainelAdmin(event)">
+  <div class="admin-modal">
+    <div class="modal-header">
+      <h2>⚙ Configuração Remota</h2>
+      <button class="modal-close" onclick="document.getElementById('adminPanelOverlay').classList.remove('open')">×</button>
+    </div>
+
+    <div class="admin-2panel">
+
+      <!-- ── Painel Esquerdo: Clientes ── -->
+      <div class="admin-left">
+        <div class="admin-left-header">
+          <div class="admin-left-title">Clientes</div>
+          <input type="text" id="adminClienteSearch" class="admin-search"
+                 placeholder="🔍 Nome ou documento..."
+                 oninput="filtrarClientesAdmin()"/>
+        </div>
+        <div id="adminClienteList" class="admin-cliente-list">
+          <div class="loader" style="padding:20px;font-size:11px"><div class="spin"></div> Carregando...</div>
+        </div>
+      </div>
+
+      <!-- ── Painel Direito: Config do Banco ── -->
+      <div class="admin-right" id="adminRight">
+
+        <!-- placeholder enquanto nenhum cliente está selecionado -->
+        <div class="admin-right-empty" id="adminRightEmpty">
+          ← Selecione um cliente para configurar
+        </div>
+
+        <!-- Conteúdo exibido após seleção -->
+        <div id="adminRightContent" style="display:none;flex-direction:column;gap:12px;">
+
+          <!-- Cabeçalho: nome do cliente + seletor de banco -->
+          <div style="border-bottom:1px solid var(--border);padding-bottom:12px;">
+            <div style="font-family:var(--ui);font-size:14px;font-weight:800;color:var(--text);margin-bottom:2px"
+                 id="adminCliNome">—</div>
+            <div style="font-size:10px;color:var(--accent);margin-bottom:10px" id="adminCliCnpj"></div>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+              <div class="admin-field" style="flex:1;min-width:160px">
+                <label>Banco</label>
+                <select id="adminBancoSelect" onchange="carregarConfigAdmin(this.value)">
+                  <option value="">Selecione o banco...</option>
+                </select>
+              </div>
+              <div style="padding-top:16px">
+                <span id="adminStatusBadge" class="admin-status local">Sem config remota</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Mensagem de feedback -->
+          <div id="adminMsg" class="admin-msg"></div>
+
+          <!-- Abas -->
+          <div class="admin-tabs">
+            <button class="admin-tab-btn active" onclick="showAdminTab('agendamento',this)">📅 Agendamento</button>
+            <button class="admin-tab-btn"        onclick="showAdminTab('manutencao',this)">🔧 Manutenção</button>
+            <button class="admin-tab-btn"        onclick="showAdminTab('thresholds',this)">📊 Thresholds</button>
+            <button class="admin-tab-btn"        onclick="showAdminTab('retencao',this)">🗄 Retenção</button>
+            <button class="admin-tab-btn"        onclick="showAdminTab('appconfig',this)">🏢 App Config</button>
+          </div>
+
+          <!-- ABA: Agendamento -->
+          <div id="adminTab-agendamento" class="admin-tab-content active">
+            <div class="admin-grid">
+              <div class="admin-field" style="grid-column:1/-1">
+                <label>Dias do FULL</label>
+                <div class="admin-dias" id="adminDiasFull">
+                  <button class="admin-dia-btn" data-dia="Segunda"  onclick="toggleDia(this)">Seg</button>
+                  <button class="admin-dia-btn" data-dia="Terça"    onclick="toggleDia(this)">Ter</button>
+                  <button class="admin-dia-btn" data-dia="Quarta"   onclick="toggleDia(this)">Qua</button>
+                  <button class="admin-dia-btn" data-dia="Quinta"   onclick="toggleDia(this)">Qui</button>
+                  <button class="admin-dia-btn" data-dia="Sexta"    onclick="toggleDia(this)">Sex</button>
+                  <button class="admin-dia-btn" data-dia="Sábado"   onclick="toggleDia(this)">Sáb</button>
+                  <button class="admin-dia-btn" data-dia="Domingo"  onclick="toggleDia(this)">Dom</button>
+                </div>
+                <span class="hint">Dias da semana em que o FULL será executado</span>
+              </div>
+              <div class="admin-field" style="grid-column:1/-1">
+                <label>Dias do Incremental</label>
+                <div class="admin-dias" id="adminDiasIncremental">
+                  <button class="admin-dia-btn sel" data-dia="Segunda"  onclick="toggleDia(this)">Seg</button>
+                  <button class="admin-dia-btn sel" data-dia="Terça"    onclick="toggleDia(this)">Ter</button>
+                  <button class="admin-dia-btn sel" data-dia="Quarta"   onclick="toggleDia(this)">Qua</button>
+                  <button class="admin-dia-btn sel" data-dia="Quinta"   onclick="toggleDia(this)">Qui</button>
+                  <button class="admin-dia-btn sel" data-dia="Sexta"    onclick="toggleDia(this)">Sex</button>
+                  <button class="admin-dia-btn sel" data-dia="Sábado"   onclick="toggleDia(this)">Sáb</button>
+                  <button class="admin-dia-btn sel" data-dia="Domingo"  onclick="toggleDia(this)">Dom</button>
+                </div>
+                <span class="hint">Dias em que os backups incrementais serão executados (normalmente todos os dias)</span>
+              </div>
+              <div class="admin-field">
+                <label>Hora do FULL</label>
+                <input type="time" id="adminHoraFull" value="01:00"/>
+                <span class="hint">Horário de início do FULL (HH:mm)</span>
+              </div>
+              <div class="admin-field">
+                <label>Intervalo Incremental (horas)</label>
+                <input type="number" id="adminIntervalHoras" min="1" max="24" value="2"/>
+                <span class="hint">Frequência de backups entre FULLs</span>
+              </div>
+              <div class="admin-field">
+                <label>Janela FULL — Início</label>
+                <input type="time" id="adminJanelaInicio" value="00:30"/>
+                <span class="hint">Início da janela segura para FULL emergencial</span>
+              </div>
+              <div class="admin-field">
+                <label>Janela FULL — Fim</label>
+                <input type="time" id="adminJanelaFim" value="03:00"/>
+                <span class="hint">Fim da janela segura para FULL emergencial</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- ABA: Manutenção -->
+          <div id="adminTab-manutencao" class="admin-tab-content">
+            <div class="admin-grid">
+              <div class="admin-field">
+                <label>Dia do DBCC CHECKDB</label>
+                <select id="adminDiaSemanaDbcc">
+                  <option>Segunda</option><option>Terça</option><option>Quarta</option>
+                  <option>Quinta</option><option>Sexta</option><option>Sábado</option><option>Domingo</option>
+                </select>
+                <span class="hint">Verificação de integridade do banco</span>
+              </div>
+              <div class="admin-field">
+                <label>Hora do DBCC</label>
+                <input type="time" id="adminHoraDbcc" value="23:00"/>
+              </div>
+              <div class="admin-field">
+                <label>Dia da Reorganização de Índices</label>
+                <select id="adminDiaSemanaIndices">
+                  <option>Segunda</option><option>Terça</option><option>Quarta</option>
+                  <option>Quinta</option><option>Sexta</option><option selected>Sábado</option><option>Domingo</option>
+                </select>
+                <span class="hint">Reorganize/Rebuild de índices fragmentados</span>
+              </div>
+              <div class="admin-field">
+                <label>Hora dos Índices</label>
+                <input type="time" id="adminHoraIndices" value="02:00"/>
+              </div>
+            </div>
+          </div>
+
+          <!-- ABA: Thresholds -->
+          <div id="adminTab-thresholds" class="admin-tab-content">
+            <div class="admin-grid">
+              <div class="admin-field">
+                <label>Alerta FULL+LOG — Tamanho (GB)</label>
+                <input type="number" id="adminThresholdSimpleGB" min="0" value="30"/>
+                <span class="hint">Banco acima disto recebe alerta para mudar para FULL+LOG. 0 = desativado</span>
+              </div>
+              <div class="admin-field">
+                <label>Alerta FULL+LOG — Escrita (%)</label>
+                <input type="number" id="adminThresholdModificadoPercent" min="0" max="100" value="60"/>
+                <span class="hint">% de páginas modificadas que dispara alerta. 0 = desativado</span>
+              </div>
+              <div class="admin-field">
+                <label>Shrink do Log — Limite (% dos dados)</label>
+                <input type="number" id="adminThresholdLogPercent" min="0" value="30"/>
+                <span class="hint">Shrink se Log > X% dos dados (ex: 30 = shrink se log > 30% dos dados). 0 = desativado</span>
+              </div>
+              <div class="admin-field">
+                <label>Reserva de Memória SQL Server (%)</label>
+                <input type="number" id="adminReservaMemoriaPercent" min="0" max="95" value="50"/>
+                <span class="hint">max server memory = RAM × (este %). 0 = desativado</span>
+              </div>
+              <div class="admin-field">
+                <label>Alerta Espaço Livre (GB)</label>
+                <input type="number" id="adminAlertaEspacoLivreGB" min="0" value="20"/>
+                <span class="hint">Alerta quando disco da PastaBase cair abaixo disto. 0 = desativado</span>
+              </div>
+              <div class="admin-field">
+                <label>Alerta LOGs do Ciclo (GB)</label>
+                <input type="number" id="adminAlertaLogsCicloGB" min="0" value="10"/>
+                <span class="hint">Alerta quando LOGs acumulados no ciclo ultrapassarem isto. 0 = desativado</span>
+              </div>
+              <div class="admin-field">
+                <label>Espaço Mínimo para Backup (GB)</label>
+                <input type="number" id="adminEspacoMinimoGB" min="0" value="5"/>
+                <span class="hint">Aborta backup se disco livre for menor que isto</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- ABA: Retenção -->
+          <div id="adminTab-retencao" class="admin-tab-content">
+            <div class="admin-grid">
+              <div class="admin-field">
+                <label>Retenção de ZIPs (dias)</label>
+                <input type="number" id="adminMaxDiasZip" min="1" value="5"/>
+                <span class="hint">ZIPs de ciclos mais antigos que isto são apagados</span>
+              </div>
+              <div class="admin-field">
+                <label>Busca de Ciclo Anterior (máx. dias)</label>
+                <input type="number" id="adminMaxDiasAnteriores" min="1" value="10"/>
+                <span class="hint">Janela para localizar o ciclo anterior e compactá-lo</span>
+              </div>
+            </div>
+            <div class="admin-sep"></div>
+            <p style="font-size:11px;color:var(--muted);line-height:1.6">
+              ℹ️ Os campos acima controlam apenas <b>agendamento e thresholds</b>.<br>
+              Dados de conexão (senha, token Telegram, API key) permanecem
+              <b>apenas no appsettings.json local</b> do servidor — nunca enviados ao monitor.
+            </p>
+          </div>
+
+          <!-- ABA: App Config -->
+          <div id="adminTab-appconfig" class="admin-tab-content">
+            <div class="admin-grid">
+              <div class="admin-field" style="grid-column:1/-1">
+                <label>Endereço de Backup <code style="font-size:10px;opacity:.7">(enderecoBackup)</code></label>
+                <input type="text" id="adminEnderecoBackup" placeholder="ex: C:\Infototal\Backup"/>
+                <span class="hint">Caminho onde o sistema salva os backups. Será criado automaticamente se não existir.</span>
+              </div>
+              <div class="admin-field">
+                <label>Dias para apagar backups <code style="font-size:10px;opacity:.7">(qtdDiasApagarBkp)</code></label>
+                <input type="number" id="adminQtdDiasApagarBkp" min="0" value="30"/>
+                <span class="hint">Backups com mais de N dias são removidos pelo sistema cliente</span>
+              </div>
+            </div>
+            <div class="admin-sep"></div>
+            <p style="font-size:11px;color:var(--muted);line-height:1.6">
+              ℹ️ Dados lidos de <b>TOTAL_CONFIG</b> no banco da aplicação do cliente.<br>
+              Alterações salvas aqui serão aplicadas via <code>UPDATE TOTAL_CONFIG</code> na <b>próxima execução do motor</b>.<br>
+              Na primeira execução, o motor semeia automaticamente os valores locais neste painel.
+            </p>
+            <div class="admin-actions" style="margin-top:12px">
+              <button class="btn-save" onclick="salvarAppConfig()">💾 Salvar App Config</button>
+              <button class="btn-del"  onclick="removerAppConfig()">🗑 Remover App Config</button>
+            </div>
+            <div id="adminAppMsg" class="admin-msg" style="margin-top:8px"></div>
+          </div>
+
+          <!-- Ações -->
+          <div class="admin-actions">
+            <button class="btn-save" onclick="salvarConfigAdmin()">💾 Salvar config remota</button>
+            <button class="btn-del"  onclick="limparConfigAdmin()">🗑 Remover</button>
+          </div>
+
+        </div><!-- /adminRightContent -->
+      </div><!-- /admin-right -->
+
+    </div><!-- /admin-2panel -->
+  </div><!-- /admin-modal -->
+</div><!-- /adminPanelOverlay -->
+
+<script>
+// ── THEME TOGGLE ──
+function initTheme() {
+  const stored = localStorage.getItem('theme');
+  const prefered = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  const theme = stored || prefered;
+  applyTheme(theme);
+}
+
+function applyTheme(theme) {
+  if (theme === 'light') {
+    document.documentElement.setAttribute('data-theme', 'light');
+    document.getElementById('themeBtn').textContent = '☀️';
+    localStorage.setItem('theme', 'light');
+  } else {
+    document.documentElement.removeAttribute('data-theme');
+    document.getElementById('themeBtn').textContent = '🌙';
+    localStorage.setItem('theme', 'dark');
+  }
+}
+
+function toggleTheme() {
+  const current = document.documentElement.getAttribute('data-theme') || 'dark';
+  const next = current === 'light' ? 'dark' : 'light';
+  applyTheme(next);
+}
+
+// Inicializar tema ao carregar
+document.addEventListener('DOMContentLoaded', initTheme);
+
+const fmt = {
+  ts: v => {
+    if (!v) return '—';
+    return new Date(v).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  },
+  tsm: v => {
+    if (!v) return '—';
+    return new Date(v).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  },
+  n: (v, d=3) => v != null ? Number(v).toFixed(d) : '—',
+  badge: t => {
+    const k = (t||'').toLowerCase();
+    const c = k==='ok'?'ok':(k==='erro'||k==='error')?'erro':k==='iniciado'?'info':'alerta';
+    const l = {ok:'✅ OK',erro:'🚨 Erro',alerta:'⚠️ Alerta',info:'🔄 Iniciado'};
+    return `<span class="badge ${c}">${l[c]??t}</span>`;
+  },
+  badgeEst: e => {
+    if (!e) return '—';
+    const cls = e.toLowerCase() === 'full' ? 'full' : 'simple';
+    return `<span class="badge-est ${cls}">${e}</span>`;
+  },
+  tipoOpIcon: t => {
+    const m = {
+      'Full'               : '🔵 Full',
+      'Diferencial'        : '🟡 Diferencial',
+      'Diferencial (âncora)':'🟠 Âncora',
+      'Log'                : '📋 Log',
+      'ShrinkLog'          : '🗜 Shrink',
+      'ShrinkLogFalhou'    : '🗜❌ Shrink Falhou',
+      'AjusteMemoria'      : '🧠 Memória',
+      'PressaoMemoria'     : '🧠⚠ Pressão Mem',
+      'MudancaParaSimple'  : '⚙ →Simple',
+      'MudancaParaFull'    : '⚙ →Full',
+      'FalhaFullPreSimple' : '❌ Falha PreSimple',
+      'DbccOk'             : '🔍 DBCC OK',
+      'CorrupcaoDetectada' : '☠ DBCC Corrupção',
+      'IndicesOk'          : '🔧 Índices OK',
+      'RebuildAdiado'      : '🔧⚠ Rebuild Adiado',
+      'DiscoInsuficiente'      : '💾❌ Disco Insuficiente',
+      'DiscoAlerta'            : '💾⚠ Disco Baixo',
+      'SugestaoReversaoSimple' : '💡 FULL→SIMPLE?',
+      'AlertaThreshold'        : '⚠️ Threshold FULL',
+      'ShrinkLogSimpleGrande'  : '🗜⚠ Log Grande',
+      'CadeiaLogQuebrada'      : '🔗❌ Cadeia Quebrada',
+      'FullAdiado'             : '⏳ Full Adiado',
+      'FullSeguranca'          : '🔵 Full Segurança',
+      'EspacoInsuficiente'     : '💾❌ Espaço Insuf.',
+      'LogsCicloGrandes'       : '📂⚠ Logs Grandes',
+    };
+    return m[t] ?? (t || '—');
+  },
+  cardCls: t => { const k=(t||'').toLowerCase(); return k==='ok'?'ok':k==='erro'?'erro':'alerta'; },
+  exprColor: p => p>=100?'var(--erro)':p>=80?'var(--alerta)':'var(--ok)',
+  date: d => d.toISOString().slice(0,10),
+  cardCiclo: r => {
+    const n = nr(r);
+    if (!n._horas && !n._prox) return '';
+    const tolerancia = Number(document.getElementById('cfgTolerancia')?.value || 30);
+    let statusCiclo = '';
+    if (n._prox) {
+      const atrasado = new Date() > new Date(new Date(n._prox).getTime() + tolerancia * 60000);
+      statusCiclo = atrasado
+        ? '<span class="ciclo-late">⚠ atrasado</span>'
+        : '<span class="ciclo-ok">✓</span>';
+    }
+    const freqLabel = n._horas != null
+      ? `<span class="ciclo-freq">🔄 a cada ${n._horas < 1 ? Math.round(n._horas*60)+'min' : n._horas+'h'}</span>`
+      : '';
+    const proxLabel = n._prox
+      ? `<span class="ciclo-prox">→ ${fmt.tsm(n._prox)}</span>`
+      : '';
+    return `<div class="card-ciclo">${freqLabel}${proxLabel}${statusCiclo}</div>`;
+  },
+};
+
+const norm = s => (s||'').toLowerCase().replace(/[.\-\/\s]/g,'');
+
+function nr(r) {
+  if (!r || typeof r !== 'object') return { _nome:'—',_doc:'',_banco:'—',_estado:'',_msg:'—',_horas:null,_prox:null,_tam:'—',_dt:null,_key:'' };
+  return {
+    ...r,
+    _nome:   r.cliente        ?? r.clienteNome  ?? '—',
+    _doc:    r.clienteCNPJ    ?? '',
+    _banco:  r.banco          ?? r.bancoNome     ?? '—',
+    _estado: r.estado         ?? r.tipoBackup    ?? r.alertaCiclo ?? '',
+    _msg:    r.mensagem       ?? r.status        ?? '—',
+    _horas:  (r.intervalHoras > 0 ? r.intervalHoras : null),
+    _prox:   r.proximaExecucao ?? null,
+    _tam:    r.tamanho        ?? (r.tamanhoDadosGB != null ? (Number(r.tamanhoDadosGB).toFixed(3)+' GB') : '—'),
+    _dt:     r.dataExecucao   ?? null,
+    _key:    norm(r.clienteCNPJ || r.cliente || r.clienteNome || ''),
+    _est:    r.estrategia     ?? r.Estrategia    ?? 'Simple',
+    _op:     r.tipoOperacao   ?? r.TipoOperacao  ?? 'Diferencial',
+    // ── Agendamento ───────────────────────────────────────────────────
+    _diasFull:     r.diasFull         ?? '',
+    _horaFull:     r.horaFull         ?? '',
+    _diasInc:      r.diasIncremental  ?? '',
+    _janInicio:    r.janelaFullInicio ?? '',
+    _janFim:       r.janelaFullFim    ?? '',
+    _dbccDia:      r.diaSemanaDbcc    ?? '',
+    _dbccHora:     r.horaDbcc         ?? '',
+    _idxDia:       r.diaSemanaIndices ?? '',
+    _idxHora:      r.horaIndices      ?? '',
+    // ── Disco ─────────────────────────────────────────────────────────
+    _livreGB:  r.espacoLivreGB != null ? Number(r.espacoLivreGB) : null,
+    _totalGB:  r.espacoTotalGB != null ? Number(r.espacoTotalGB) : null,
+    _drives:   (() => { try { return JSON.parse(r.drivesJson || '[]'); } catch { return []; } })(),
+    // ── RAM do servidor ───────────────────────────────────────────────
+    _ramDisp:  (() => { const v = r.ramDisponivelMB ?? r.RamDisponivelMB; return v != null ? Number(v) : null; })(),
+    _ramTotal: (() => { const v = r.ramTotalMB      ?? r.RamTotalMB;      return v != null ? Number(v) : null; })(),
+    _sqlRam:      (() => { const v = r.sqlRamUsadaMB   ?? r.SqlRamUsadaMB;   return v != null ? Number(v) : null; })(),
+    // ── Versão do motor SqlBackup.exe ────────────────────────────────
+    _versaoMotor: (r.versaoMotor ?? r.VersaoMotor ?? '').trim() || null,
+  };
+}
+
+let chart = null;
+let todosResumo    = [];
+let todosHistorico = [];
+let clienteAtual   = null;
+let cardSelecionado = null;
+
+function onCardClick(el, event) {
+  if (event) event.stopPropagation();
+  const _key        = el.dataset.key;
+  const bancoNome   = el.dataset.banco;
+  const clienteNome = el.dataset.nome;
+  const clienteCNPJ = el.dataset.doc;
+
+  // Toggle: se já aberto → fecha e limpa filtro
+  if (el.classList.contains('open')) {
+    el.classList.remove('open');
+    desselecionarCard();
+    return;
+  }
+
+  // Seleciona para filtrar histórico
+  cardSelecionado = { bancoNome, clienteNome, clienteCNPJ, _key };
+  document.getElementById('bannerLabel').innerHTML =
+    '<strong>' + clienteNome + '</strong><span class="filter-chip">🗄 ' + bancoNome + '</span>';
+  document.getElementById('filterBanner').classList.add('visible');
+  document.getElementById('chartContainer').classList.add('hl');
+  document.getElementById('tableContainer').classList.add('hl');
+  document.getElementById('chartToolbarNormal').style.display  = 'none';
+  document.getElementById('chartToolbarCliente').style.display = 'flex';
+  document.getElementById('chartClienteLabel').textContent = clienteNome;
+  document.getElementById('chartBancoLabel').textContent   = '🗄 ' + bancoNome;
+  document.getElementById('chartTitle').textContent = 'Evolução — ' + clienteNome;
+
+  // Filtra histórico (não toca nos cards)
+  const histFiltrado = todosHistorico.filter(r => nr(r)._key === _key);
+  renderHistorico(histFiltrado);
+
+  // Abre o card diretamente no elemento clicado (sem re-renderizar cards)
+  document.querySelectorAll('#cardsContainer .card').forEach(c => {
+    const isMe = c.dataset.key === _key;
+    c.classList.toggle('selected', isMe);
+    c.classList.toggle('dimmed',   !isMe);
+    c.classList.toggle('open',     isMe);
+  });
+
+  carregarGrafico();
+}
+
+
+function desselecionarCard() {
+  cardSelecionado = null;
+  document.querySelectorAll('#cardsContainer .card').forEach(c => c.classList.remove('selected','dimmed'));
+  document.getElementById('filterBanner').classList.remove('visible');
+  document.getElementById('chartContainer').classList.remove('hl');
+  document.getElementById('tableContainer').classList.remove('hl');
+  document.getElementById('selectBancoGrafico').selectedIndex = 0;
+  document.getElementById('filtroBanco').selectedIndex = 0;
+  document.getElementById('chartToolbarNormal').style.display  = 'flex';
+  document.getElementById('chartToolbarCliente').style.display = 'none';
+  document.getElementById('chartTitle').textContent = 'Tamanho do Banco ao Longo do Tempo';
+  carregarGrafico();
+  carregarHistorico();
+}
+
+function setPeriodo(p) {
+  const hoje = new Date();
+  let de, ate;
+  if (p === 'hoje') { de = ate = fmt.date(hoje); }
+  else if (p === 'mes') { de = fmt.date(new Date(hoje.getFullYear(), hoje.getMonth(), 1)); ate = fmt.date(hoje); }
+  else { de = fmt.date(new Date(hoje.getFullYear(), hoje.getMonth()-1, 1)); ate = fmt.date(new Date(hoje.getFullYear(), hoje.getMonth(), 0)); }
+  document.getElementById('fDe').value  = de;
+  document.getElementById('fAte').value = ate;
+  document.querySelectorAll('.period-btns button').forEach(b => b.classList.remove('active'));
+  document.getElementById(p==='hoje'?'btnHoje':p==='mes'?'btnMes':'btnMesAnt').classList.add('active');
+  carregarHistorico();
+}
+
+function limparPeriodoBtns() { document.querySelectorAll('.period-btns button').forEach(b => b.classList.remove('active')); }
+
+function limparFiltros() {
+  document.getElementById('fCliente').value = '';
+  document.getElementById('fDe').value = '';
+  document.getElementById('fAte').value = '';
+  limparPeriodoBtns();
+  desselecionarCard();
+}
+
+function aplicarFiltroCliente() {
+  const cli = norm(document.getElementById('fCliente').value);
+  const de  = document.getElementById('fDe').value;
+  const ate = document.getElementById('fAte').value;
+
+  const passaData = (r) => {
+    const n = nr(r);
+    if (!de && !ate) return true;
+    const dt = new Date(n._dt);
+    if (de  && dt < new Date(de  + 'T00:00:00')) return false;
+    if (ate && dt > new Date(ate + 'T23:59:59')) return false;
+    return true;
+  };
+
+  const cardsFiltrados = todosResumo.filter(r => {
+    const n = nr(r);
+    if (cli && !n._key.includes(cli) && !norm(n._nome).includes(cli)) return false;
+    return passaData(r);
+  });
+  renderCards(cardsFiltrados);
+
+  const histFiltrado = todosHistorico.filter(r => {
+    const n = nr(r);
+    if (cardSelecionado) { if (n._key !== cardSelecionado._key) return false; }
+    else { if (cli && !n._key.includes(cli) && !norm(n._nome).includes(cli)) return false; }
+    return passaData(r);
+  });
+  renderHistorico(histFiltrado);
+}
+
+async function carregarBancos() {
+  try {
+    const bancos = await (await fetch('/api/bancos')).json();
+    ['filtroBanco','selectBancoGrafico'].forEach(id => {
+      const sel = document.getElementById(id);
+      const first = sel.options[0];
+      sel.innerHTML = ''; sel.appendChild(first);
+      bancos.forEach(b => { const o=document.createElement('option'); o.value=o.textContent=b; sel.appendChild(o); });
+    });
+  } catch(e) { console.error(e); }
+}
+
+function carregarResumo() {
+  const porCliente = new Map();
+  todosHistorico.forEach(r => {
+    const n = nr(r);
+    if (!n._key) return;
+    const atual = porCliente.get(n._key);
+    if (!atual || new Date(n._dt) > new Date(nr(atual)._dt)) porCliente.set(n._key, r);
+  });
+  todosResumo = [...porCliente.values()];
+  aplicarFiltroCliente();
+}
+
+// ── Helpers de manutenção (DBCC / Índices) ──────────────────────────────────
+
+// Retorna o registro mais recente de um banco com um dos TipoOperacao listados
+function ultimoEventoMaint(banco, tipos) {
+  return todosHistorico
+    .filter(r => { const n = nr(r); return n._banco === banco && tipos.includes(n._op); })
+    .sort((a, b) => new Date(b.dataExecucao ?? b.DataExecucao ?? 0) - new Date(a.dataExecucao ?? a.DataExecucao ?? 0))
+    [0] || null;
+}
+
+// Calcula a próxima ocorrência de um dia+hora da semana
+// diaSemana: "Sábado" | "Domingo" | "Segunda" … hora: "23:00"
+function calcProximoEvento(diaSemana, hora) {
+  const dias = { Domingo:0, Segunda:1, 'Terça':2, Quarta:3, Quinta:4, Sexta:5, 'Sábado':6 };
+  const diaAlvo = dias[diaSemana];
+  if (diaAlvo === undefined || !hora) return null;
+  const [h, m] = hora.split(':').map(Number);
+  const agora = new Date();
+  const candidato = new Date(agora);
+  candidato.setHours(h, m, 0, 0);
+  const diasAteAlvo = (diaAlvo - agora.getDay() + 7) % 7;
+  candidato.setDate(candidato.getDate() + diasAteAlvo);
+  if (candidato <= agora) candidato.setDate(candidato.getDate() + 7);
+  return candidato;
+}
+
+function renderCards(rows) {
+  const el = document.getElementById('cardsContainer');
+  if (!rows.length) { el.innerHTML='<div class="loader">Nenhum evento registrado ainda.</div>'; return; }
+  // Prioridade: erro/ciclo-atrasado → alerta → ok (dentro de cada grupo: alfabético)
+  const prioCard = r => {
+    const n = nr(r);
+    const tolerancia = Number(document.getElementById('cfgTolerancia')?.value || 30);
+    const cicloAtrasado = n._prox ? new Date() > new Date(new Date(n._prox).getTime() + tolerancia * 60000) : false;
+    const cls = (n._estado||'').toLowerCase();
+    if (cls === 'erro' || cicloAtrasado) return 0;
+    if (cls !== 'ok' && cls !== '') return 1;
+    return 2;
+  };
+  const sorted = [...rows].sort((a,b) => {
+    const pa = prioCard(a), pb = prioCard(b);
+    if (pa !== pb) return pa - pb;
+    return nr(a)._nome.localeCompare(nr(b)._nome, 'pt-BR');
+  });
+  el.innerHTML = sorted.map(r => {
+    const n   = nr(r);
+    const tolerancia = Number(document.getElementById('cfgTolerancia')?.value || 30);
+    const cicloAtrasado = n._prox ? new Date() > new Date(new Date(n._prox).getTime() + tolerancia * 60000) : false;
+    const cls  = fmt.cardCls(n._estado);
+    const isEx = (r.edicao||'').toLowerCase().includes('express');
+    const pct  = Number(r.percentualExpress||0);
+    const fc   = fmt.exprColor(pct);
+    const isSel = cardSelecionado && n._key === cardSelecionado._key;
+    const isDim = cardSelecionado && !isSel;
+    // anomalia
+    const _tol  = Number(document.getElementById('cfgTolerancia')?.value || 30);
+    const _wP   = Number(document.getElementById('cfgExpressWarn')?.value || 80);
+    const _cP   = Number(document.getElementById('cfgExpressCrit')?.value || 95);
+    const _isEx = (r.edicao||r.Edicao||'').toLowerCase().includes('express');
+    const _pct  = Number(r.percentualExpress||r.PercentualExpress||0);
+    const _cls  = (n._estado||'').toLowerCase();
+    const anom  = (() => {
+      // ── DBCC corruption — prioridade máxima ──────────────────────────────
+      if (n._op==='CorrupcaoDetectada')
+        return {nivel:'vermelho', isCorrupcao:true,
+                motivo: n._msg || 'DBCC CHECKDB detectou corrupção no banco de dados'};
+      // ── Erros genéricos ───────────────────────────────────────────────────
+      if (_cls==='erro') return {nivel:'vermelho', motivo:'Erro: '+n._msg};
+      if (_isEx&&_pct>=_cP) return {nivel:'vermelho', motivo:'Express crítico '+_pct.toFixed(1)+'%'};
+      if (n._prox&&new Date()>new Date(new Date(n._prox).getTime()+_tol*60000)) {
+        const min=Math.round((new Date()-new Date(n._prox))/60000);
+        return {nivel:'laranja', motivo:'Ciclo atrasado '+min+'min (tol:'+_tol+'min)'};
+      }
+      if (_isEx&&_pct>=_wP) return {nivel:'laranja', motivo:'Express alerta '+_pct.toFixed(1)+'%'};
+      return null;
+    })();
+    const dotCls   = anom ? (anom.nivel==='vermelho'?'erro':'laranja') : fmt.cardCls(n._estado);
+    const anomBadge= anom
+      ? '<span class="card-anom-badge '+(anom.isCorrupcao?'dbcc':anom.nivel)+'">'
+        +(anom.isCorrupcao?'☠ DBCC':anom.nivel==='vermelho'?'ERR':'AVS')+'</span>'
+      : '';
+    const anomDetailHtml = anom
+      ? (anom.isCorrupcao
+          ? `<div class="corrupcao-banner">
+               <strong>☠ DBCC CHECKDB — CORRUPÇÃO DETECTADA</strong>
+               ${anom.motivo}<br>
+               <span style="opacity:.8">Verifique o banco imediatamente. Backups anteriores copiados para <code>backup_salvo\\</code>.</span>
+             </div>`
+          : '<div class="anom-detail '+anom.nivel+'"><b>'+(anom.nivel==='vermelho'?'🔴 Crítico':'🟠 Alerta')+':</b> '+anom.motivo+'</div>')
+      : '';
+    const tempo    = fmt.tempoRelativo ? fmt.tempoRelativo(n._dt) : '';
+    const tempoTag = tempo ? '<span class="card-tempo">'+tempo+'</span>' : '';
+    return `<div class="card ${cls}${anom?(anom.isCorrupcao?' corrupcao-dbcc':anom.nivel==='vermelho'?' anom-vermelho':' ciclo-atrasado'):''}${isSel?' selected':''}${isDim?' dimmed':''}"
+         data-banco="${n._banco}" data-nome="${n._nome}" data-doc="${n._doc}" data-key="${n._key}"
+         onclick="onCardClick(this,event)">
+      <div class="card-head-compact">
+        <div class="card-status-dot ${dotCls}"></div>
+        <div class="card-nome-compact" title="${n._nome}">${n._nome}</div>
+        ${anomBadge}
+      </div>
+      <div class="card-cnpj" title="Clique para copiar" onclick="copiarCnpj(event,'${n._doc}')">${n._doc} <span class="cnpj-copy-icon">⎘</span></div>
+      <div class="card-banco-compact">🗄 ${n._banco} ${tempoTag}</div>
+      <div class="expand-hint">▸ expandir</div>
+      <div class="card-body">
+      ${anomDetailHtml}
+      <div style="margin-bottom:8px;">${fmt.badgeEst(n._est)}&nbsp;<span style="font-size:9px;color:var(--muted);">modelo SQL: ${r.recovery??r.Recovery??'—'}</span></div>
+      <div class="card-metrics">
+        <div class="metric"><label>Dados</label><value style="font-size:11px">${n._tam}</value></div>
+        <div class="metric"><label>Log</label><value>${fmt.n(r.tamanhoLogGB||r.TamanhoLogGB)} GB</value></div>
+        <div class="metric"><label>Servidor</label><value style="font-size:11px">${r.servidor??r.Servidor??'—'}</value></div>
+        <div class="metric"><label>Estratégia</label><value style="font-size:11px">${fmt.badgeEst(n._est)}</value></div>
+      </div>
+      ${isEx ? `
+      <div class="express-bar">
+        <div class="express-bar-label"><span>Express ${fmt.n(pct,1)}% de 10 GB</span><span style="color:${fc}">${r.statusLimite??r.StatusLimite??''}</span></div>
+        <div class="express-track"><div class="express-fill" style="width:${Math.min(pct,100)}%;background:${fc}"></div></div>
+      </div>` : `<div class="card-doc" style="margin-top:8px;opacity:.6">${r.statusLimite??r.StatusLimite??''}</div>`}
+      <div class="card-msg" title="${r.mensagem??r.status??''}">${fmt.tipoOpIcon(n._op)}</div>
+      ${fmt.cardCiclo(r)}
+      ${(() => {
+        // ── Seção Agendamento ──────────────────────────────────────
+        const hasSched = n._diasFull || n._horaFull || n._horas;
+        if (!hasSched) return '';
+        const fullInfo  = (n._diasFull ? n._diasFull : '—') + (n._horaFull ? ' às ' + n._horaFull : '');
+        const incInfo   = n._horas ? `a cada ${n._horas}h` : '—';
+        const janelaInfo = (n._janInicio && n._janFim) ? `${n._janInicio} → ${n._janFim}` : '';
+        let schedRows = `<div class="card-sched-key">FULL</div><div class="card-sched-val">${fullInfo}</div>`;
+        schedRows += `<div class="card-sched-key">Incremental</div><div class="card-sched-val">${incInfo}</div>`;
+        if (janelaInfo) schedRows += `<div class="card-sched-key">Janela</div><div class="card-sched-val">${janelaInfo}</div>`;
+
+        // DBCC: exibe agenda + último evento + próximo evento
+        if (n._dbccDia) {
+          const uD   = ultimoEventoMaint(n._banco, ['DbccOk','CorrupcaoDetectada']);
+          const proxD = calcProximoEvento(n._dbccDia, n._dbccHora);
+          const uDn   = uD ? nr(uD) : null;
+          let sub = '';
+          if (uDn) {
+            const ok = uDn._op === 'DbccOk';
+            sub += `<div class="maint-sub ${ok?'maint-ok':'maint-err'}">${ok?'✓ OK':'✗ Corrupção'} — ${fmt.tsm(uDn._dt)}</div>`;
+          } else {
+            sub += `<div class="maint-sub maint-none">sem registro ainda</div>`;
+          }
+          if (proxD) sub += `<div class="maint-sub maint-next">→ Próximo: ${fmt.tsm(proxD)}</div>`;
+          schedRows += `<div class="card-sched-key">DBCC</div><div class="card-sched-val">${n._dbccDia} às ${n._dbccHora||'—'}${sub}</div>`;
+        }
+
+        // Índices: exibe agenda + último evento + próximo evento
+        if (n._idxDia) {
+          const uI   = ultimoEventoMaint(n._banco, ['IndicesOk','RebuildAdiado']);
+          const proxI = calcProximoEvento(n._idxDia, n._idxHora);
+          const uIn   = uI ? nr(uI) : null;
+          let sub = '';
+          if (uIn) {
+            const ok = uIn._op === 'IndicesOk';
+            sub += `<div class="maint-sub ${ok?'maint-ok':'maint-warn'}">${ok?'✓ OK':'⚠ Rebuild Adiado'} — ${fmt.tsm(uIn._dt)}</div>`;
+          } else {
+            sub += `<div class="maint-sub maint-none">sem registro ainda</div>`;
+          }
+          if (proxI) sub += `<div class="maint-sub maint-next">→ Próximo: ${fmt.tsm(proxI)}</div>`;
+          schedRows += `<div class="card-sched-key">Índices</div><div class="card-sched-val">${n._idxDia} às ${n._idxHora||'—'}${sub}</div>`;
+        }
+
+        return `<div class="card-section-title">Agendamento</div><div class="card-sched">${schedRows}</div>`;
+      })()}
+      ${(() => {
+        // ── Seção Disco ────────────────────────────────────────────
+        // Prefere o array de drives (multi-drive); fallback para campo único
+        const drives = (n._drives && n._drives.length > 0)
+          ? n._drives
+          : (n._totalGB > 0 ? [{ l: '💽', livre: n._livreGB, total: n._totalGB }] : []);
+        if (!drives.length) return '';
+
+        const driveHtml = drives.map(d => {
+          const pct  = Math.min(((d.total - d.livre) / d.total) * 100, 100);
+          const col  = pct >= 90 ? 'var(--erro)'   :
+                       pct >= 80 ? 'var(--alerta)' : 'var(--ok)';
+          const icon = pct >= 90 ? ' 🚨' : pct >= 80 ? ' ⚠️' : '';
+          return `<div style="margin-bottom:4px">
+            <div class="card-disk-bar-label">
+              <span>💽 ${d.l}${icon} — ${d.livre.toFixed(1)} GB livre de ${d.total.toFixed(1)} GB</span>
+              <span style="color:${col}">${pct.toFixed(1)}% usado</span>
+            </div>
+            <div class="card-disk-track"><div class="card-disk-fill" style="width:${pct.toFixed(1)}%;background:${col}"></div></div>
+          </div>`;
+        }).join('');
+
+        return `<div class="card-disk">${driveHtml}
+        </div>`;
+      })()}
+      ${(() => {
+        // ── Seção RAM ──────────────────────────────────────────────
+        if (!n._ramTotal || n._ramTotal <= 0) return '';
+        const pct     = Math.min(((n._ramTotal - n._ramDisp) / n._ramTotal) * 100, 100);
+        const col     = pct >= 85 ? 'var(--erro)' : pct >= 70 ? 'var(--alerta)' : 'var(--ok)';
+        const icon    = pct >= 85 ? ' 🚨' : pct >= 70 ? ' ⚠️' : '';
+        const dispGB  = (n._ramDisp  / 1024).toFixed(1);
+        const totGB   = (n._ramTotal / 1024).toFixed(1);
+        return `<div class="card-disk" style="margin-top:4px">
+          <div>
+            <div class="card-disk-bar-label">
+              <span>🧠 RAM${icon} — ${dispGB} GB livre de ${totGB} GB</span>
+              <span style="color:${col}">${pct.toFixed(1)}% usado</span>
+            </div>
+            <div class="card-disk-track"><div class="card-disk-fill" style="width:${pct.toFixed(1)}%;background:${col}"></div></div>
+          </div>
+        </div>`;
+      })()}
+      ${(() => {
+        if (!n._sqlRam || n._sqlRam <= 0 || !n._ramTotal || n._ramTotal <= 0) return '';
+        const pct   = Math.min((n._sqlRam / n._ramTotal) * 100, 100);
+        const sqlGB = (n._sqlRam / 1024).toFixed(1);
+        const totGB = (n._ramTotal / 1024).toFixed(1);
+        return `<div class="card-disk" style="margin-top:2px">
+          <div>
+            <div class="card-disk-bar-label">
+              <span>🗄 SQL Server — ${sqlGB} GB em uso</span>
+              <span style="color:var(--accent)">${pct.toFixed(1)}% da RAM</span>
+            </div>
+            <div class="card-disk-track"><div class="card-disk-fill" style="width:${pct.toFixed(1)}%;background:var(--accent)"></div></div>
+          </div>
+        </div>`;
+      })()}
+      ${n._versaoMotor ? `<div style="margin-top:6px;font-size:9.5px;color:var(--muted)">Motor: <span style="font-family:monospace;color:var(--text2,#9ca)">v${n._versaoMotor}</span></div>` : ''}
+      <div class="card-ts">Atualizado ${fmt.ts(r.dataExecucao??r.DataExecucao)}</div>
+      </div><!-- /card-body -->
+    </div>`;
+  }).join('');
+
+  // Restaura open/selected/dimmed após re-render (renderCards recria o DOM)
+  if (cardSelecionado) {
+    const card = document.querySelector('#cardsContainer .card[data-key="' + cardSelecionado._key + '"]');
+    if (card) {
+      card.classList.add('open', 'selected');
+      document.querySelectorAll('#cardsContainer .card').forEach(c => {
+        if (c !== card) c.classList.add('dimmed');
+      });
+    }
+  }
+}
+
+async function carregarGrafico() {
+  const dias = document.getElementById('selectDias').value;
+  const de   = document.getElementById('fDe').value;
+  const ate  = document.getElementById('fAte').value;
+  try {
+    let url;
+    if (cardSelecionado) {
+      // Modo cliente: filtra por CNPJ — ignora o select de banco
+      const cnpj = cardSelecionado.clienteCNPJ || '';
+      if (de || ate) {
+        url = `/api/tamanho?dias=9999&cliente=${encodeURIComponent(cnpj)}`;
+        if (de)  url += `&de=${de}`;
+        if (ate) url += `&ate=${ate}`;
+      } else {
+        url = `/api/tamanho?dias=${dias}&cliente=${encodeURIComponent(cnpj)}`;
+      }
+    } else {
+      // Modo geral: filtra por banco (select)
+      const banco = document.getElementById('selectBancoGrafico').value;
+      if (de || ate) {
+        url = `/api/tamanho?dias=9999${banco?'&banco='+encodeURIComponent(banco):''}`;
+        if (de)  url += `&de=${de}`;
+        if (ate) url += `&ate=${ate}`;
+      } else {
+        url = `/api/tamanho?dias=${dias}${banco?'&banco='+encodeURIComponent(banco):''}`;
+      }
+    }
+    const rawRows = await (await fetch(url)).json();
+    // Agrega por hora — quando há múltiplos bancos/clientes retornados, soma os GB
+    const horaMap = new Map();
+    (Array.isArray(rawRows) ? rawRows : []).forEach(r => {
+      const h = r.hora;
+      if (!horaMap.has(h)) horaMap.set(h, { hora: h, dados_gb: 0, log_gb: 0 });
+      horaMap.get(h).dados_gb += Number(r.dados_gb || 0);
+      horaMap.get(h).log_gb   += Number(r.log_gb   || 0);
+    });
+    const rows = [...horaMap.values()].sort((a,b) => a.hora < b.hora ? -1 : 1);
+    // Se não há dados, mostra gráfico vazio mas não remove o canvas
+    const labels  = rows.length ? rows.map(r => fmt.tsm(r.hora)) : [];
+    const dadosGb = rows.map(r => Number(r.dados_gb||0).toFixed(3));
+    const logGb   = rows.map(r => Number(r.log_gb||0).toFixed(3));
+    const ctx = document.getElementById('chartTamanho').getContext('2d');
+    if (chart) chart.destroy();
+    chart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          { label:'Dados (GB)', data:dadosGb, borderColor:'#3b82f6', backgroundColor:'rgba(59,130,246,.08)', borderWidth:2, pointRadius:2, pointHoverRadius:5, tension:.3, fill:true },
+          { label:'Log (GB)',   data:logGb,   borderColor:'#22c55e', backgroundColor:'rgba(34,197,94,.06)',  borderWidth:2, pointRadius:2, pointHoverRadius:5, tension:.3, fill:true }
+        ]
+      },
+      options: {
+        responsive:true, maintainAspectRatio:false,
+        interaction:{mode:'index',intersect:false},
+        plugins:{ legend:{display:false},
+          tooltip:{backgroundColor:'#111318',borderColor:'#1e2128',borderWidth:1,titleColor:'#e2e6f0',bodyColor:'#9ca3af',padding:10,
+            titleFont:{family:"'JetBrains Mono',monospace",size:11},bodyFont:{family:"'JetBrains Mono',monospace",size:11}} },
+        scales:{
+          x:{ticks:{color:'#6b7280',font:{family:"'JetBrains Mono',monospace",size:10},maxTicksLimit:8,maxRotation:0},grid:{color:'#1e2128'}},
+          y:{ticks:{color:'#6b7280',font:{family:"'JetBrains Mono',monospace",size:10},callback:v=>v+' GB'},grid:{color:'#1e2128'}}
+        }
+      }
+    });
+  } catch(e) { console.error('Gráfico:', e); }
+}
+
+async function carregarHistorico() {
+  const tipo       = document.getElementById('filtroTipo').value;
+  const estrategia = document.getElementById('filtroEstrategia').value;
+  const banco      = cardSelecionado ? '' : document.getElementById('filtroBanco').value;
+  const de         = document.getElementById('fDe')?.value;
+  const ate        = document.getElementById('fAte')?.value;
+
+  // Quando há um período selecionado, a busca deve trazer TODO o intervalo —
+  // não apenas os N registros mais recentes (o que fazia dias antigos "sumirem"
+  // do histórico, mesmo com o filtro de data preenchido). O servidor já filtra
+  // por "de"/"ate" diretamente no banco (WHERE DataExecucao BETWEEN ...), então
+  // delegamos a filtragem de data a ele e só usamos o seletor de quantidade
+  // (#filtroLimit) quando NENHUM período está ativo.
+  const limitSelecionado = document.getElementById('filtroLimit').value;
+  const limit = (de || ate) ? 1000 : limitSelecionado;
+
+  document.getElementById('tabelaHistorico').innerHTML=
+    `<tr><td colspan="11" class="loader"><div class="spin"></div> Carregando...</td></tr>`;
+  try {
+    let url = `/api/historico?limit=${limit}`;
+    if (tipo)       url += `&tipo=${encodeURIComponent(tipo)}`;
+    if (banco)      url += `&banco=${encodeURIComponent(banco)}`;
+    if (estrategia) url += `&estrategia=${encodeURIComponent(estrategia)}`;
+    if (de)         url += `&de=${encodeURIComponent(de)}`;
+    if (ate)        url += `&ate=${encodeURIComponent(ate)}`;
+    const resp = await fetch(url);
+    const data = await resp.json();
+    todosHistorico = Array.isArray(data) ? data : (data.historico ?? data.data ?? data.registros ?? data.items ?? []);
+    if (!Array.isArray(todosHistorico)) todosHistorico = [];
+    aplicarFiltroCliente();
+  } catch(e) {
+    console.error('Histórico:', e);
+    document.getElementById('tabelaHistorico').innerHTML=
+      `<tr><td colspan="11" class="loader" style="color:var(--erro)">Erro ao carregar histórico.</td></tr>`;
+  }
+}
+
+let historicoRowsAtuais = [];
+
+function renderHistorico(rows) {
+  const tbody = document.getElementById('tabelaHistorico');
+  historicoRowsAtuais = rows;
+  if (!rows.length) { tbody.innerHTML=`<tr><td colspan="11" class="loader">Nenhum evento encontrado.</td></tr>`; return; }
+  const tolerancia = Number(document.getElementById('cfgTolerancia')?.value || 30);
+  tbody.innerHTML = rows.map((r, idx) => {
+    const n    = nr(r);
+    const isEx = (r.edicao||r.Edicao||'').toLowerCase().includes('express');
+    const pct  = Number(r.percentualExpress||r.PercentualExpress||0);
+    const dadosGB = r.tamanhoDadosGB ?? r.TamanhoDadosGB;
+    const logGB   = r.tamanhoLogGB   ?? r.TamanhoLogGB;
+    const freqLabel = n._horas != null ? `a cada ${n._horas < 1 ? Math.round(n._horas*60)+'min' : n._horas+'h'}` : '—';
+    let proxHtml = '—';
+    if (n._prox) {
+      const atrasado = new Date() > new Date(new Date(n._prox).getTime() + tolerancia * 60000);
+      proxHtml = fmt.tsm(n._prox) + (atrasado ? ' <span style="color:#f97316;font-weight:700">⚠</span>' : '');
+    }
+    return `<tr class="hist-row" data-idx="${idx}" onclick="toggleDetalheHistorico(this, event)" title="Clique para ver detalhes deste evento">
+      <td class="muted"><span class="exp-arrow">▸</span> ${fmt.ts(n._dt)}</td>
+      <td>${fmt.badge(n._estado)}</td>
+      <td><strong class="cli-link" onclick="event.stopPropagation();abrirCliente(${JSON.stringify(n._nome)},${JSON.stringify(n._key)})" title="Ver histórico completo do cliente">${n._nome}</strong></td>
+      <td class="muted">${n._banco}</td>
+      <td>${fmt.badgeEst(n._est)}</td>
+      <td style="font-size:11px;white-space:nowrap">${fmt.tipoOpIcon(n._op)}</td>
+      <td class="muted" style="font-size:11px;white-space:nowrap">${freqLabel}</td>
+      <td class="muted" style="font-size:11px;white-space:nowrap">${proxHtml}</td>
+      <td class="muted" style="font-size:11px">${fmt.n(dadosGB)}</td>
+      <td class="muted" style="font-size:11px">${fmt.n(logGB)}</td>
+      <td class="muted" style="font-size:11px;max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${n._msg}">${n._msg}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ── Linha expansível do histórico ──────────────────────────────────────
+// Clique na linha alterna um painel de detalhes logo abaixo, com as
+// informações completas daquele evento específico: arquivo gerado,
+// ciclo, mensagem completa (DBCC/Índices/etc.), agendamento e discos.
+// O clique no nome do cliente continua abrindo o modal (stopPropagation
+// evita que os dois comportamentos entrem em conflito).
+function toggleDetalheHistorico(tr, event) {
+  if (event && event.target.closest('.cli-link')) return;
+
+  const idx = Number(tr.dataset.idx);
+  const r = historicoRowsAtuais[idx];
+  if (!r) return;
+
+  const aberto = tr.nextElementSibling && tr.nextElementSibling.classList.contains('hist-detail');
+
+  // Mantém só um painel expandido por vez
+  document.querySelectorAll('#tabelaHistorico tr.hist-detail').forEach(d => d.remove());
+  document.querySelectorAll('#tabelaHistorico tr.hist-row.expanded').forEach(x => x.classList.remove('expanded'));
+
+  if (aberto) return; // já estava aberto → apenas fecha (comportamento de toggle)
+
+  tr.classList.add('expanded');
+  tr.insertAdjacentHTML('afterend', renderDetalheHistorico(r));
+}
+
+function renderDetalheHistorico(r) {
+  const n = nr(r);
+  const val = (v, suf='') => (v === null || v === undefined || v === '' ? '—' : `${v}${suf}`);
+
+  const arquivo  = r.nomeArquivo  ?? r.NomeArquivo  ?? '';
+  const ciclo    = r.ciclo        ?? r.Ciclo        ?? '';
+  const servidor = r.servidor     ?? r.Servidor     ?? '';
+  const edicao   = r.edicao       ?? r.Edicao       ?? '';
+  const versao   = r.versao       ?? r.Versao       ?? '';
+  const recovery = r.recovery     ?? r.Recovery     ?? '';
+  const statusLim= r.statusLimite ?? r.StatusLimite ?? '';
+  const pctExpr  = r.percentualExpress ?? r.PercentualExpress;
+  const msgFull  = r.status ?? r.Status ?? n._msg ?? '—';
+
+  const freqLabel = n._horas != null
+    ? `a cada ${n._horas < 1 ? Math.round(n._horas*60)+'min' : n._horas+'h'}`
+    : '—';
+
+  const drivesHtml = (n._drives && n._drives.length)
+    ? n._drives.map(d => {
+        const livre = Number(d.livre), total = Number(d.total);
+        const usadoPct = total > 0 ? (100 - (livre/total*100)) : 0;
+        const cor = usadoPct >= 90 ? 'var(--erro)' : usadoPct >= 80 ? '#f97316' : 'var(--ok)';
+        return `<span class="chip" style="border-color:${cor}">💽 <b>${d.l}</b> — ${livre.toFixed(1)} GB livres / ${total.toFixed(1)} GB <span style="color:${cor}">(${usadoPct.toFixed(0)}% usado)</span></span>`;
+      }).join('')
+    : (n._livreGB != null
+        ? `<span class="chip">💽 ${n._livreGB.toFixed(1)} GB livres / ${(n._totalGB ?? 0).toFixed(1)} GB</span>`
+        : '');
+
+  const ramHtml = (n._ramTotal && n._ramTotal > 0) ? (() => {
+    const pct    = Math.min(((n._ramTotal - n._ramDisp) / n._ramTotal) * 100, 100);
+    const cor    = pct >= 85 ? 'var(--erro)' : pct >= 70 ? 'var(--alerta)' : 'var(--ok)';
+    const dispGB = (n._ramDisp  / 1024).toFixed(1);
+    const totGB  = (n._ramTotal / 1024).toFixed(1);
+    return `<span class="chip" style="border-color:${cor}">🧠 RAM — ${dispGB} GB livres / ${totGB} GB <span style="color:${cor}">(${pct.toFixed(0)}% usado)</span></span>`;
+  })() : '';
+
+  const sqlRamHtml = (n._sqlRam && n._sqlRam > 0 && n._ramTotal > 0) ? (() => {
+    const sqlGB  = (n._sqlRam  / 1024).toFixed(1);
+    const totGB  = (n._ramTotal / 1024).toFixed(1);
+    const pct    = Math.min((n._sqlRam / n._ramTotal) * 100, 100).toFixed(0);
+    return `<span class="chip" style="border-color:var(--accent)">🗄 SQL Server — ${sqlGB} GB / ${totGB} GB <span style="color:var(--accent)">(${pct}% da RAM)</span></span>`;
+  })() : '';
+
+  return `<tr class="hist-detail">
+    <td colspan="11">
+      <div class="hist-detail-grid">
+        <div class="full">
+          <label>📄 Mensagem / resultado completo (${fmt.tipoOpIcon(n._op)})</label>
+          <div class="val">${msgFull}</div>
+        </div>
+        <div><label>Arquivo gerado (local)</label><div class="val">${val(arquivo)}</div></div>
+        <div><label>Ciclo</label><div class="val">${val(ciclo)}</div></div>
+        <div><label>Servidor</label><div class="val">${val(servidor)}</div></div>
+        <div><label>Edição / Versão SQL</label><div class="val">${val(edicao)}${versao ? ' — '+versao : ''}</div></div>
+        ${n._versaoMotor ? `<div><label>Versão do Motor</label><div class="val"><span style="font-size:0.82em;background:var(--surface2,#334);color:var(--text2,#9ca);padding:1px 7px;border-radius:10px;font-family:monospace">SqlBackup v${n._versaoMotor}</span></div></div>` : ''}
+        <div><label>Recovery Model</label><div class="val">${val(recovery)}</div></div>
+        <div><label>Status / Limite</label><div class="val">${val(statusLim)}</div></div>
+        ${pctExpr != null ? `<div><label>% Utilizado (Express)</label><div class="val">${Number(pctExpr).toFixed(1)}%</div></div>` : ''}
+        <div><label>Estratégia</label><div class="val">${fmt.badgeEst(n._est)}</div></div>
+        <div><label>Frequência incremental</label><div class="val">${freqLabel}</div></div>
+        <div><label>Próxima execução</label><div class="val">${n._prox ? fmt.tsm(n._prox) : '—'}</div></div>
+        <div><label>Agenda — FULL</label><div class="val">${val(n._diasFull)} às ${val(n._horaFull)}</div></div>
+        <div><label>Agenda — Incremental</label><div class="val">${n._diasInc ? n._diasInc : 'todos os dias'}</div></div>
+        <div><label>Janela segura p/ FULL</label><div class="val">${val(n._janInicio)} – ${val(n._janFim)}</div></div>
+        <div><label>Agenda — DBCC</label><div class="val">${val(n._dbccDia)} às ${val(n._dbccHora)}</div></div>
+        <div><label>Agenda — Reorg. Índices</label><div class="val">${val(n._idxDia)} às ${val(n._idxHora)}</div></div>
+      </div>
+      ${(drivesHtml || ramHtml || sqlRamHtml) ? `<div class="hist-detail-drives">${drivesHtml}${ramHtml}${sqlRamHtml}</div>` : ''}
+    </td>
+  </tr>`;
+}
+
+function abrirCliente(nome, doc) {
+  clienteAtual = { nome, doc };
+  document.getElementById('modalTitulo').textContent = nome || 'Cliente';
+  document.getElementById('modalChips').innerHTML =
+    `<div class="chip">👤 <b>${nome||'—'}</b></div><div class="chip">📄 <b>${doc||'—'}</b></div>`;
+  setModalPeriodo('semana');
+  document.getElementById('overlay').classList.add('open');
+}
+
+function fecharModal() { document.getElementById('overlay').classList.remove('open'); clienteAtual=null; }
+function fecharOverlay(e) { if(e.target===document.getElementById('overlay')) fecharModal(); }
+
+function setModalPeriodo(p) {
+  const hoje = new Date();
+  let de, ate;
+  if (p === 'hoje') { de = ate = fmt.date(hoje); }
+  else if (p === 'semana') {
+    const dow = hoje.getDay();
+    const seg = new Date(hoje); seg.setDate(hoje.getDate() - (dow===0?6:dow-1));
+    de = fmt.date(seg); ate = fmt.date(hoje);
+  } else { de = fmt.date(new Date(hoje.getFullYear(), hoje.getMonth(), 1)); ate = fmt.date(hoje); }
+  document.getElementById('mDe').value  = de;
+  document.getElementById('mAte').value = ate;
+  document.querySelectorAll('.modal-period button').forEach(b=>b.classList.remove('active'));
+  document.getElementById(p==='hoje'?'mBtnHoje':p==='semana'?'mBtnSemana':'mBtnMes').classList.add('active');
+  renderModalTabela();
+}
+
+function limparModalBtns() { document.querySelectorAll('.modal-period button').forEach(b=>b.classList.remove('active')); }
+
+function renderModalTabela() {
+  if (!clienteAtual) return;
+  const {nome, doc} = clienteAtual;
+  const de  = document.getElementById('mDe').value;
+  const ate = document.getElementById('mAte').value;
+  const regs = todosHistorico.filter(r => {
+    const n = nr(r);
+    if (n._key !== norm(doc) && norm(n._nome) !== norm(nome)) return false;
+    const dt = new Date(r.dataExecucao??r.DataExecucao);
+    if (de  && dt < new Date(de  + 'T00:00:00')) return false;
+    if (ate && dt > new Date(ate + 'T23:59:59')) return false;
+    return true;
+  }).sort((a,b) => new Date(b.dataExecucao??b.DataExecucao)-new Date(a.dataExecucao??a.DataExecucao));
+
+  const total   = regs.length;
+  const okN     = regs.filter(r=>(nr(r)._estado||'').toLowerCase()==='ok').length;
+  const erroN   = regs.filter(r=>(nr(r)._estado||'').toLowerCase()==='erro').length;
+  const alertaN = regs.filter(r=>{ const e=(nr(r)._estado||'').toLowerCase(); return e!=='ok'&&e!=='erro'&&e!==''; }).length;
+  document.getElementById('modalStats').innerHTML = `
+    <div class="stat"><div class="stat-v">${total}</div><div class="stat-l">Total</div></div>
+    <div class="stat"><div class="stat-v" style="color:var(--ok)">${okN}</div><div class="stat-l">OK</div></div>
+    <div class="stat"><div class="stat-v" style="color:var(--erro)">${erroN}</div><div class="stat-l">Erros</div></div>
+    <div class="stat"><div class="stat-v" style="color:var(--alerta)">${alertaN}</div><div class="stat-l">Alertas</div></div>`;
+
+  const tbody = document.getElementById('modalTbody');
+  if (!regs.length) { tbody.innerHTML='<tr><td colspan="10" class="loader">Nenhum registro neste período.</td></tr>'; return; }
+  tbody.innerHTML = regs.map(r => {
+    const n    = nr(r);
+    const isEx = (r.edicao||r.Edicao||'').toLowerCase().includes('express');
+    const pct  = Number(r.percentualExpress||r.PercentualExpress||0);
+    const dadosGB = r.tamanhoDadosGB ?? r.TamanhoDadosGB;
+    const logGB   = r.tamanhoLogGB   ?? r.TamanhoLogGB;
+    const arquivo = r.nomeArquivo ?? r.NomeArquivo ?? '—';
+    return `<tr>
+      <td class="muted">${fmt.ts(r.dataExecucao??r.DataExecucao)}</td>
+      <td>${fmt.badge(n._estado)}</td>
+      <td><strong>${n._banco}</strong></td>
+      <td>${fmt.badgeEst(n._est)}</td>
+      <td style="font-size:11px;white-space:nowrap">${fmt.tipoOpIcon(n._op)}</td>
+      <td class="muted" style="font-size:11px">${r.ciclo??r.Ciclo??'—'}</td>
+      <td class="muted" style="font-size:11px;max-width:130px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${arquivo}">${arquivo}</td>
+      <td>${fmt.n(dadosGB)}</td>
+      <td>${fmt.n(logGB)}</td>
+      <td class="muted" style="font-size:11px;max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${n._msg}">${n._msg}</td>
+    </tr>`;
+  }).join('');
+}
+
+function copiarCnpj(event, cnpj) {
+  event.stopPropagation();
+  if (!cnpj || cnpj==='—') return;
+  const el = event.currentTarget;
+  const icon = el.querySelector('.cnpj-copy-icon');
+  navigator.clipboard.writeText(cnpj).catch(() => {
+    const t=document.createElement('textarea'); t.value=cnpj;
+    t.style.cssText='position:fixed;opacity:0'; document.body.appendChild(t);
+    t.select(); document.execCommand('copy'); document.body.removeChild(t);
+  });
+  if(icon){ icon.textContent='✓'; icon.classList.add('cnpj-copied');
+    setTimeout(()=>{ icon.textContent='⎘'; icon.classList.remove('cnpj-copied'); }, 1500); }
+}
+
+async function carregarTudo() {
+  document.getElementById('lastUpdate').textContent = 'Atualizado ' + new Date().toLocaleTimeString('pt-BR');
+  await carregarBancos();
+  await carregarGrafico();
+  await carregarHistorico();
+  carregarResumo();
+}
+
+carregarTudo();
+setInterval(carregarTudo, 120_000);
+setInterval(() => { if (todosResumo.length) aplicarFiltroCliente(); }, 60_000);
+
+// ════════════════════════════════════════════════════════════════
+// ADMIN PANEL — Por cliente (CNPJ) + banco
+// ════════════════════════════════════════════════════════════════
+let _adminCliente = null;  // { cnpjNorm, cnpj, nome, temConfig }
+let _adminBanco   = '';
+let _todosClientes = [];
+
+function fecharPainelAdmin(e) {
+  if (e.target === document.getElementById('adminPanelOverlay'))
+    document.getElementById('adminPanelOverlay').classList.remove('open');
+}
+
+async function abrirLoginAdmin() {
+  document.getElementById('adminPanelOverlay').classList.add('open');
+  document.getElementById('adminClienteSearch').value = '';
+  await carregarClientesAdmin();
+}
+
+// ── Carrega lista de clientes do /api/clientes ────────────────
+async function carregarClientesAdmin() {
+  const el = document.getElementById('adminClienteList');
+  el.innerHTML = '<div class="loader" style="padding:20px;font-size:11px"><div class="spin"></div> Carregando...</div>';
+  try {
+    _todosClientes = await (await fetch('/api/clientes')).json();
+    filtrarClientesAdmin();
+  } catch(e) {
+    el.innerHTML = '<div style="padding:16px;font-size:11px;color:var(--erro)">Erro ao carregar clientes.</div>';
+  }
+}
+
+function filtrarClientesAdmin() {
+  const q = (document.getElementById('adminClienteSearch').value || '').toLowerCase().replace(/[.\-\/\s]/g,'');
+  const filtrados = _todosClientes.filter(c => {
+    if (!q) return true;
+    return (c.nome||'').toLowerCase().includes(q) || (c.cnpjNorm||'').includes(q);
+  });
+  renderClientesAdmin(filtrados);
+}
+
+function renderClientesAdmin(clientes) {
+  const el = document.getElementById('adminClienteList');
+  if (!clientes.length) {
+    el.innerHTML = '<div style="padding:16px;font-size:11px;color:var(--muted);text-align:center">Nenhum cliente encontrado.</div>';
+    return;
+  }
+  el.innerHTML = clientes.map(c => `
+    <div class="admin-cliente-item${_adminCliente?.cnpjNorm === c.cnpjNorm ? ' sel' : ''}"
+         data-cnpj="${c.cnpjNorm||''}"
+         onclick="selecionarClienteAdmin(this)">
+      <div class="admin-cli-nome" title="${c.nome||''}">${c.nome||'—'}</div>
+      <div class="admin-cli-cnpj">${c.cnpj||''}</div>
+      <div class="admin-cli-meta">
+        <span>${c.bancosCount||0} banco${(c.bancosCount||0)!==1?'s':''}</span>
+        ${c.temConfig ? '<span class="admin-cli-badge">⚙ config</span>' : ''}
+      </div>
+    </div>`).join('');
+}
+
+function selecionarClienteAdmin(el) {
+  const cnpjNorm = el.dataset.cnpj;
+  _adminCliente  = _todosClientes.find(c => (c.cnpjNorm||'') === cnpjNorm) || null;
+  _adminBanco    = '';
+
+  // Marca selecionado na lista
+  document.querySelectorAll('.admin-cliente-item').forEach(e => e.classList.remove('sel'));
+  el.classList.add('sel');
+
+  // Mostra painel direito
+  document.getElementById('adminRightEmpty').style.display   = 'none';
+  document.getElementById('adminRightContent').style.display = 'flex';
+
+  // Preenche cabeçalho
+  document.getElementById('adminCliNome').textContent = _adminCliente?.nome || '—';
+  document.getElementById('adminCliCnpj').textContent = _adminCliente?.cnpj || '';
+
+  // Popula seletor de bancos com todos os bancos deste cliente (de todosHistorico —
+  // usa o histórico completo e não todosResumo, que só guarda 1 entrada por CNPJ)
+  const sel = document.getElementById('adminBancoSelect');
+  sel.innerHTML = '<option value="">Selecione o banco...</option>';
+  const bancos = [...new Set(
+    todosHistorico
+      .filter(r => {
+        const n = nr(r);
+        return n._key === cnpjNorm || (!cnpjNorm && !n._key);
+      })
+      .map(r => nr(r)._banco)
+      .filter(b => b && b !== '—')
+  )].sort();
+  bancos.forEach(b => {
+    const o = document.createElement('option');
+    o.value = o.textContent = b;
+    sel.appendChild(o);
+  });
+
+  // Reseta badge e form
+  document.getElementById('adminStatusBadge').textContent = 'Sem config remota';
+  document.getElementById('adminStatusBadge').className   = 'admin-status local';
+  document.getElementById('adminMsg').className = 'admin-msg';
+  document.getElementById('adminMsg').textContent = '';
+  preencherFormAdmin(null);
+}
+
+function showAdminTab(tab, btn) {
+  document.querySelectorAll('.admin-tab-content').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.admin-tab-btn').forEach(el => el.classList.remove('active'));
+  document.getElementById('adminTab-' + tab).classList.add('active');
+  if (btn) btn.classList.add('active');
+}
+
+function toggleDia(btn) { btn.classList.toggle('sel'); }
+
+function setDiasSelecionados(dias, containerId = 'adminDiasFull') {
+  document.querySelectorAll(`#${containerId} .admin-dia-btn`).forEach(btn => {
+    btn.classList.toggle('sel', (dias||[]).some(d => d.toLowerCase() === btn.dataset.dia.toLowerCase()));
+  });
+}
+
+function getDiasSelecionados(containerId = 'adminDiasFull') {
+  return [...document.querySelectorAll(`#${containerId} .admin-dia-btn.sel`)].map(b => b.dataset.dia);
+}
+
+function setSelectValue(id, val) {
+  if (!val) return;
+  const sel = document.getElementById(id);
+  for (const o of sel.options) { if (o.value === val) { sel.value = val; return; } }
+}
+
+async function carregarConfigAdmin(banco) {
+  _adminBanco = banco;
+  const badge = document.getElementById('adminStatusBadge');
+  const msg   = document.getElementById('adminMsg');
+  msg.className = 'admin-msg'; msg.textContent = '';
+  // Carrega App Config (TOTAL_CONFIG) em paralelo
+  carregarAppConfig(banco);
+  if (!banco || !_adminCliente) {
+    badge.textContent = 'Sem config remota'; badge.className = 'admin-status local';
+    return;
+  }
+  const cnpjNorm = _adminCliente.cnpjNorm || '';
+  try {
+    const resp = await fetch(`/api/config/${encodeURIComponent(cnpjNorm)}/${encodeURIComponent(banco)}`);
+    if (resp.status === 404) {
+      badge.textContent = 'Sem config remota'; badge.className = 'admin-status local';
+      // Sem config remota: pré-preenche com os valores reais do último backup
+      // reportado por este banco, para facilitar o ajuste e salvar.
+      const cfgReal = configDoUltimoLog(cnpjNorm, banco);
+      preencherFormAdmin(cfgReal);
+      if (cfgReal) {
+        msg.className   = 'admin-msg info';
+        msg.textContent = '📋 Formulário pré-preenchido com a configuração atual do backup — ajuste se necessário e salve.';
+      }
+      return;
+    }
+    const cfg = await resp.json();
+    badge.textContent = '✓ Config remota ativa'; badge.className = 'admin-status ativa';
+    preencherFormAdmin(cfg);
+  } catch(e) {
+    badge.textContent = 'Sem config remota'; badge.className = 'admin-status local';
+    preencherFormAdmin(configDoUltimoLog(cnpjNorm, banco));
+  }
+}
+
+// Busca o último log deste cliente+banco no histórico e mapeia para o formato
+// esperado por preencherFormAdmin(). Retorna null se nenhum log encontrado.
+// Apenas campos de agendamento são mapeados (thresholds/retenção não estão no log).
+function configDoUltimoLog(cnpjNorm, banco) {
+  const log = todosHistorico
+    .filter(r => {
+      const n = nr(r);
+      return n._banco === banco && (n._key === cnpjNorm || (!cnpjNorm && !n._key));
+    })
+    .sort((a, b) => new Date(b.dataExecucao ?? 0) - new Date(a.dataExecucao ?? 0))[0];
+
+  if (!log) return null;
+
+  const cfg = {};
+  // DiasFull vem como CSV "Segunda,Quinta" no log → converter para array
+  const dias = (log.diasFull || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (dias.length)            cfg.diasFull         = dias;
+  const diasInc = (log.diasIncremental || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (diasInc.length)         cfg.diasIncremental  = diasInc;
+  if (log.horaFull)           cfg.horaFull         = log.horaFull;
+  if (log.intervalHoras > 0)  cfg.intervalHoras    = log.intervalHoras;
+  if (log.janelaFullInicio)   cfg.janelaFullInicio = log.janelaFullInicio;
+  if (log.janelaFullFim)      cfg.janelaFullFim    = log.janelaFullFim;
+  if (log.diaSemanaDbcc)      cfg.diaSemanaDbcc    = log.diaSemanaDbcc;
+  if (log.horaDbcc)           cfg.horaDbcc         = log.horaDbcc;
+  if (log.diaSemanaIndices)   cfg.diaSemanaIndices = log.diaSemanaIndices;
+  if (log.horaIndices)        cfg.horaIndices      = log.horaIndices;
+  // Thresholds e retenção não são reportados no log → preencherFormAdmin usa defaults
+  return cfg;
+}
+
+function preencherFormAdmin(cfg) {
+  const v = cfg ?? {};
+  setDiasSelecionados(v.diasFull ?? []);
+  const diasIncDefault = ['Segunda','Terça','Quarta','Quinta','Sexta','Sábado','Domingo'];
+  setDiasSelecionados(v.diasIncremental ?? diasIncDefault, 'adminDiasIncremental');
+  document.getElementById('adminHoraFull').value                   = v.horaFull              ?? '01:00';
+  document.getElementById('adminIntervalHoras').value              = v.intervalHoras          ?? 2;
+  document.getElementById('adminJanelaInicio').value               = v.janelaFullInicio       ?? '00:30';
+  document.getElementById('adminJanelaFim').value                  = v.janelaFullFim          ?? '03:00';
+  setSelectValue('adminDiaSemanaDbcc',    v.diaSemanaDbcc    ?? 'Sábado');
+  document.getElementById('adminHoraDbcc').value                   = v.horaDbcc               ?? '23:00';
+  setSelectValue('adminDiaSemanaIndices', v.diaSemanaIndices ?? 'Domingo');
+  document.getElementById('adminHoraIndices').value                = v.horaIndices            ?? '02:00';
+  document.getElementById('adminThresholdSimpleGB').value          = v.thresholdSimpleGB       ?? 30;
+  document.getElementById('adminThresholdModificadoPercent').value = v.thresholdModificadoPercent ?? 60;
+  document.getElementById('adminThresholdLogPercent').value        = v.thresholdLogPercent    ?? 30;
+  document.getElementById('adminReservaMemoriaPercent').value      = v.reservaMemoriaPercent  ?? 50;
+  document.getElementById('adminAlertaEspacoLivreGB').value        = v.alertaEspacoLivreGB   ?? 20;
+  document.getElementById('adminAlertaLogsCicloGB').value          = v.alertaLogsCicloGB     ?? 10;
+  document.getElementById('adminEspacoMinimoGB').value             = v.espacoMinimoGB         ?? 5;
+  document.getElementById('adminMaxDiasZip').value                 = v.maxDiasZip             ?? 5;
+  document.getElementById('adminMaxDiasAnteriores').value          = v.maxDiasAnteriores      ?? 10;
+}
+
+function coletarFormAdmin() {
+  return {
+    clienteNome:              _adminCliente?.nome ?? '',
+    diasFull:                 getDiasSelecionados(),
+    horaFull:                 document.getElementById('adminHoraFull').value,
+    diasIncremental:          getDiasSelecionados('adminDiasIncremental'),
+    intervalHoras:            parseInt(document.getElementById('adminIntervalHoras').value)            || 2,
+    janelaFullInicio:         document.getElementById('adminJanelaInicio').value,
+    janelaFullFim:            document.getElementById('adminJanelaFim').value,
+    diaSemanaDbcc:            document.getElementById('adminDiaSemanaDbcc').value,
+    horaDbcc:                 document.getElementById('adminHoraDbcc').value,
+    diaSemanaIndices:         document.getElementById('adminDiaSemanaIndices').value,
+    horaIndices:              document.getElementById('adminHoraIndices').value,
+    thresholdSimpleGB:        parseInt(document.getElementById('adminThresholdSimpleGB').value)         || 0,
+    thresholdModificadoPercent: parseInt(document.getElementById('adminThresholdModificadoPercent').value) || 0,
+    thresholdLogPercent:      parseInt(document.getElementById('adminThresholdLogPercent').value)       || 0,
+    reservaMemoriaPercent:    parseInt(document.getElementById('adminReservaMemoriaPercent').value)     || 0,
+    alertaEspacoLivreGB:      parseInt(document.getElementById('adminAlertaEspacoLivreGB').value)      || 0,
+    alertaLogsCicloGB:        parseInt(document.getElementById('adminAlertaLogsCicloGB').value)        || 0,
+    espacoMinimoGB:           parseInt(document.getElementById('adminEspacoMinimoGB').value)           || 0,
+    maxDiasZip:               parseInt(document.getElementById('adminMaxDiasZip').value)               || 5,
+    maxDiasAnteriores:        parseInt(document.getElementById('adminMaxDiasAnteriores').value)        || 10,
+  };
+}
+
+function mostrarAdminMsg(txt, tipo) {
+  const el = document.getElementById('adminMsg');
+  el.textContent = txt;
+  el.className = 'admin-msg ' + tipo;
+  setTimeout(() => { el.className = 'admin-msg'; el.textContent = ''; }, 5000);
+}
+
+// ── Trava de conflitos de agendamento ────────────────────────────────────────
+// Compara FULL (DiasFull + HoraFull) com DBCC (DiaSemanaDbcc + HoraDbcc)
+// e Reorganização de Índices (DiaSemanaIndices + HoraIndices).
+//
+// Retorna { criticos: string[], avisos: string[] }
+//   criticos → bloqueiam o salvamento (mesmo dia E mesma hora)
+//   avisos   → alertam mas permitem salvar (mesmo dia, horas diferentes)
+function validarConflitosConfig() {
+  const diasFull    = getDiasSelecionados();
+  const horaFull    = document.getElementById('adminHoraFull').value         || '';
+  const diaDbcc     = document.getElementById('adminDiaSemanaDbcc').value    || '';
+  const horaDbcc    = document.getElementById('adminHoraDbcc').value         || '';
+  const diaIndices  = document.getElementById('adminDiaSemanaIndices').value || '';
+  const horaIndices = document.getElementById('adminHoraIndices').value      || '';
+
+  const criticos = [];
+  const avisos   = [];
+
+  const norm         = s => s.toLowerCase().trim();
+  const diasFullNorm = diasFull.map(norm);
+  const dbccEmFull   = diaDbcc   && diasFullNorm.includes(norm(diaDbcc));
+  const indEmFull    = diaIndices && diasFullNorm.includes(norm(diaIndices));
+  const dbccEqInd    = diaDbcc   && diaIndices && norm(diaDbcc) === norm(diaIndices);
+
+  // ── FULL × DBCC ──────────────────────────────────────────────────────────
+  if (dbccEmFull) {
+    if (horaDbcc && horaDbcc === horaFull)
+      criticos.push(`DBCC agendado no mesmo dia e hora do Backup FULL: ${diaDbcc} às ${horaFull}`);
+    else
+      avisos.push(`DBCC em dia de FULL (${diaDbcc}): FULL às ${horaFull} × DBCC às ${horaDbcc} — pode impactar desempenho do backup`);
+  }
+
+  // ── FULL × Índices ───────────────────────────────────────────────────────
+  if (indEmFull) {
+    if (horaIndices && horaIndices === horaFull)
+      criticos.push(`Reorganização de Índices agendada no mesmo dia e hora do Backup FULL: ${diaIndices} às ${horaFull}`);
+    else
+      avisos.push(`Índices em dia de FULL (${diaIndices}): FULL às ${horaFull} × Índices às ${horaIndices} — pode impactar desempenho do backup`);
+  }
+
+  // ── DBCC × Índices ───────────────────────────────────────────────────────
+  if (dbccEqInd) {
+    if (horaDbcc && horaIndices && horaDbcc === horaIndices)
+      criticos.push(`DBCC e Reorganização de Índices agendados no mesmo dia e hora: ${diaDbcc} às ${horaDbcc}`);
+    else
+      avisos.push(`DBCC e Índices no mesmo dia (${diaDbcc}): ${horaDbcc} e ${horaIndices} — dois processos pesados na mesma janela`);
+  }
+
+  return { criticos, avisos };
+}
+
+async function salvarConfigAdmin() {
+  if (!_adminCliente) { mostrarAdminMsg('Selecione um cliente primeiro.', 'err'); return; }
+  if (!_adminBanco)   { mostrarAdminMsg('Selecione um banco primeiro.', 'err');   return; }
+
+  // ── Validação de conflitos de agendamento ─────────────────────────────────
+  const conflitos = validarConflitosConfig();
+  if (conflitos.criticos.length > 0) {
+    const el = document.getElementById('adminMsg');
+    el.innerHTML = '🚫 <strong>Conflito crítico — corrija antes de salvar:</strong><br>'
+      + conflitos.criticos.map(c => '• ' + c).join('<br>')
+      + (conflitos.avisos.length
+          ? '<br><small style="opacity:.8">⚠ ' + conflitos.avisos.join(' | ') + '</small>'
+          : '');
+    el.className = 'admin-msg err';
+    return;                                           // bloqueia o salvamento
+  }
+  if (conflitos.avisos.length > 0) {
+    const el = document.getElementById('adminMsg');
+    el.innerHTML = '⚠️ <strong>Atenção:</strong><br>' + conflitos.avisos.map(a => '• ' + a).join('<br>');
+    el.className = 'admin-msg warn';
+    // aviso: não bloqueia — prossegue com o salvamento
+  }
+
+  const cnpjNorm = _adminCliente.cnpjNorm || '';
+  try {
+    const resp = await fetch(`/api/config/${encodeURIComponent(cnpjNorm)}/${encodeURIComponent(_adminBanco)}`, {
+      method:  'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify(coletarFormAdmin())
+    });
+    if (!resp.ok) { mostrarAdminMsg('Erro ao salvar: HTTP ' + resp.status, 'err'); return; }
+    document.getElementById('adminStatusBadge').textContent = '✓ Config remota ativa';
+    document.getElementById('adminStatusBadge').className   = 'admin-status ativa';
+    mostrarAdminMsg('✅ Config salva! Será aplicada na próxima execução do motor.', 'ok');
+    // Atualiza badge na lista de clientes
+    if (_adminCliente) _adminCliente.temConfig = true;
+    filtrarClientesAdmin();
+  } catch(e) { mostrarAdminMsg('Erro: ' + e.message, 'err'); }
+}
+
+async function limparConfigAdmin() {
+  if (!_adminCliente) { mostrarAdminMsg('Selecione um cliente primeiro.', 'err'); return; }
+  if (!_adminBanco)   { mostrarAdminMsg('Selecione um banco primeiro.', 'err');   return; }
+  if (!confirm(`Remover config remota do banco "${_adminBanco}" (${_adminCliente.nome})?\nO motor voltará a usar appsettings.json local.`)) return;
+  const cnpjNorm = _adminCliente.cnpjNorm || '';
+  try {
+    const resp = await fetch(`/api/config/${encodeURIComponent(cnpjNorm)}/${encodeURIComponent(_adminBanco)}`, { method: 'DELETE' });
+    if (!resp.ok && resp.status !== 404) { mostrarAdminMsg('Erro: HTTP ' + resp.status, 'err'); return; }
+    document.getElementById('adminStatusBadge').textContent = 'Sem config remota';
+    document.getElementById('adminStatusBadge').className   = 'admin-status local';
+    preencherFormAdmin(null);
+    mostrarAdminMsg('🗑 Config removida. Motor voltará a usar appsettings.json.', 'ok');
+    await carregarClientesAdmin();
+  } catch(e) { mostrarAdminMsg('Erro: ' + e.message, 'err'); }
+}
+
+// ── App Config (TOTAL_CONFIG) ────────────────────────────────────────────────
+async function carregarAppConfig(banco) {
+  const elEnd  = document.getElementById('adminEnderecoBackup');
+  const elDias = document.getElementById('adminQtdDiasApagarBkp');
+  const elMsg  = document.getElementById('adminAppMsg');
+  if (elEnd)  elEnd.value  = '';
+  if (elDias) elDias.value = 30;
+  if (elMsg)  { elMsg.className = 'admin-msg'; elMsg.textContent = ''; }
+  if (!banco || !_adminCliente) return;
+  const cnpjNorm = _adminCliente.cnpjNorm || '';
+  try {
+    const resp = await fetch(`/api/appconfig/${encodeURIComponent(cnpjNorm)}/${encodeURIComponent(banco)}`);
+    if (resp.status === 404) return; // sem config — campos em branco/default
+    if (!resp.ok) return;
+    const cfg = await resp.json();
+    if (elEnd)  elEnd.value  = cfg.enderecoBackup    ?? '';
+    if (elDias) elDias.value = cfg.qtdDiasApagarBkp  ?? 30;
+  } catch(e) { /* falha silenciosa */ }
+}
+
+async function salvarAppConfig() {
+  if (!_adminCliente) { mostrarAppMsg('Selecione um cliente primeiro.', 'err'); return; }
+  if (!_adminBanco)   { mostrarAppMsg('Selecione um banco primeiro.', 'err');   return; }
+  const cnpjNorm = _adminCliente.cnpjNorm || '';
+  const end  = (document.getElementById('adminEnderecoBackup').value  || '').trim();
+  const dias = parseInt(document.getElementById('adminQtdDiasApagarBkp').value) || 0;
+  if (!end) { mostrarAppMsg('Informe o endereço de backup.', 'err'); return; }
+  try {
+    const resp = await fetch(
+      `/api/appconfig/${encodeURIComponent(cnpjNorm)}/${encodeURIComponent(_adminBanco)}`,
+      {
+        method:  'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ clienteNome: _adminCliente.nome ?? '', enderecoBackup: end, qtdDiasApagarBkp: dias })
+      }
+    );
+    if (!resp.ok) { mostrarAppMsg('Erro ao salvar: HTTP ' + resp.status, 'err'); return; }
+    mostrarAppMsg('✅ App Config salva! Será aplicada na próxima execução do motor.', 'ok');
+  } catch(e) { mostrarAppMsg('Erro: ' + e.message, 'err'); }
+}
+
+async function removerAppConfig() {
+  if (!_adminCliente) { mostrarAppMsg('Selecione um cliente primeiro.', 'err'); return; }
+  if (!_adminBanco)   { mostrarAppMsg('Selecione um banco primeiro.', 'err');   return; }
+  if (!confirm(`Remover App Config do banco "${_adminBanco}"?\nO motor deixará de sincronizar TOTAL_CONFIG com o monitor.`)) return;
+  const cnpjNorm = _adminCliente.cnpjNorm || '';
+  try {
+    const resp = await fetch(
+      `/api/appconfig/${encodeURIComponent(cnpjNorm)}/${encodeURIComponent(_adminBanco)}`,
+      { method: 'DELETE' }
+    );
+    if (!resp.ok && resp.status !== 404) { mostrarAppMsg('Erro: HTTP ' + resp.status, 'err'); return; }
+    const elEnd  = document.getElementById('adminEnderecoBackup');
+    const elDias = document.getElementById('adminQtdDiasApagarBkp');
+    if (elEnd)  elEnd.value  = '';
+    if (elDias) elDias.value = 30;
+    mostrarAppMsg('🗑 App Config removida. Motor não sincronizará mais o TOTAL_CONFIG.', 'ok');
+  } catch(e) { mostrarAppMsg('Erro: ' + e.message, 'err'); }
+}
+
+function mostrarAppMsg(txt, tipo) {
+  const el = document.getElementById('adminAppMsg');
+  if (!el) return;
+  el.textContent = txt;
+  el.className   = 'admin-msg ' + tipo;
+  setTimeout(() => { el.className = 'admin-msg'; el.textContent = ''; }, 5000);
+}
+</script>
+</body>
+</html>

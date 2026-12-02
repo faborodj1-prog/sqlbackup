@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SqlBackup — Manual do Usuário</title>
+<style>
+:root {
+  --bg: #0d0f12; --surface: #161a20; --border: #1e2430;
+  --text: #e2e8f0; --muted: #64748b; --accent: #3b82f6;
+  --ok: #22c55e; --warn: #f59e0b; --err: #ef4444; --purple: #8b5cf6;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.7; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* Layout */
+.layout { display: flex; min-height: 100vh; }
+nav { width: 260px; background: var(--surface); border-right: 1px solid var(--border); position: sticky; top: 0; height: 100vh; overflow-y: auto; flex-shrink: 0; padding: 24px 0; }
+nav h2 { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); padding: 0 20px 8px; }
+nav a { display: block; padding: 6px 20px; font-size: 13px; color: var(--muted); border-left: 2px solid transparent; transition: all .15s; }
+nav a:hover, nav a.active { color: var(--text); border-left-color: var(--accent); background: rgba(59,130,246,.06); text-decoration: none; }
+nav .nav-section { margin-top: 20px; }
+main { flex: 1; max-width: 860px; padding: 48px 40px; }
+
+/* Tipografia */
+h1 { font-size: 28px; font-weight: 800; margin-bottom: 8px; }
+h2 { font-size: 20px; font-weight: 700; margin: 48px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+h3 { font-size: 15px; font-weight: 600; margin: 28px 0 10px; color: var(--accent); }
+h4 { font-size: 13px; font-weight: 600; margin: 16px 0 6px; color: var(--warn); }
+p { margin-bottom: 12px; color: #cbd5e1; }
+ul, ol { padding-left: 20px; margin-bottom: 12px; color: #cbd5e1; }
+li { margin-bottom: 4px; }
+code { font-family: 'Cascadia Code', 'Consolas', monospace; font-size: 12px; background: rgba(255,255,255,.06); padding: 1px 6px; border-radius: 4px; }
+pre { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 16px; overflow-x: auto; margin: 12px 0; }
+pre code { background: none; padding: 0; font-size: 13px; }
+
+/* Componentes */
+.badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 20px; }
+.badge-ok   { background: rgba(34,197,94,.15);  color: var(--ok); }
+.badge-warn { background: rgba(245,158,11,.15); color: var(--warn); }
+.badge-err  { background: rgba(239,68,68,.15);  color: var(--err); }
+.badge-info { background: rgba(59,130,246,.15); color: var(--accent); }
+
+.callout { border-radius: 6px; padding: 14px 16px; margin: 16px 0; font-size: 13px; line-height: 1.6; }
+.callout-ok   { background: rgba(34,197,94,.07);  border-left: 3px solid var(--ok);   color: #86efac; }
+.callout-warn { background: rgba(245,158,11,.07); border-left: 3px solid var(--warn); color: #fcd34d; }
+.callout-err  { background: rgba(239,68,68,.07);  border-left: 3px solid var(--err);  color: #fca5a5; }
+.callout-info { background: rgba(59,130,246,.07); border-left: 3px solid var(--accent); color: #93c5fd; }
+
+.param-table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13px; }
+.param-table th { text-align: left; padding: 8px 12px; background: var(--surface); border: 1px solid var(--border); font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .5px; }
+.param-table td { padding: 8px 12px; border: 1px solid var(--border); vertical-align: top; }
+.param-table tr:hover td { background: rgba(255,255,255,.02); }
+.param-name { font-family: monospace; color: var(--accent); font-size: 12px; }
+
+.step { display: flex; gap: 14px; margin-bottom: 16px; }
+.step-num { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px; }
+.step-body { flex: 1; }
+.step-body strong { display: block; margin-bottom: 4px; }
+
+.rule-card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 14px 16px; margin: 10px 0; }
+.rule-card .rule-code { font-family: monospace; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+.rule-card .rule-title { font-weight: 600; margin-bottom: 6px; }
+
+.toc-hero { background: linear-gradient(135deg, rgba(59,130,246,.1), rgba(139,92,246,.1)); border: 1px solid rgba(59,130,246,.2); border-radius: 8px; padding: 20px 24px; margin-bottom: 32px; }
+.toc-hero h1 { font-size: 24px; }
+.toc-hero p { color: var(--muted); margin: 0; }
+</style>
+</head>
+<body>
+<div class="layout">
+
+<!-- NAVEGAÇÃO LATERAL -->
+<nav>
+  <div class="nav-section">
+    <h2>SqlBackup</h2>
+    <a href="#visao-geral">Visão Geral</a>
+    <a href="#componentes">Componentes</a>
+    <a href="#instalacao">Instalação</a>
+  </div>
+  <div class="nav-section">
+    <h2>Configuração</h2>
+    <a href="#aba-banco">🗄 Banco de Dados</a>
+    <a href="#aba-pastas">📁 Pastas & Retenção</a>
+    <a href="#aba-agendamento">📅 Agendamento</a>
+    <a href="#aba-manutencao">🔧 Manutenção</a>
+    <a href="#aba-monitor">📡 Monitor Remoto</a>
+    <a href="#aba-teste">🧪 Teste & Log</a>
+    <a href="#aba-restauracao">🔄 Restauração</a>
+  </div>
+  <div class="nav-section">
+    <h2>Motor</h2>
+    <a href="#estrategias">Estratégias SIMPLE/FULL</a>
+    <a href="#ciclos">Ciclos de Backup</a>
+    <a href="#travas">Travas de Segurança</a>
+    <a href="#validacao">Validação Inteligente</a>
+  </div>
+  <div class="nav-section">
+    <h2>Monitor Web</h2>
+    <a href="#monitor-cards">Cards de Status</a>
+    <a href="#monitor-filtros">Filtros & Gráficos</a>
+    <a href="#monitor-anomalias">Anomalias</a>
+  </div>
+  <div class="nav-section">
+    <h2>Referência</h2>
+    <a href="#appsettings">appsettings.json</a>
+    <a href="#regras-validacao">Regras de Validação</a>
+    <a href="#faq">FAQ</a>
+  </div>
+</nav>
+
+<!-- CONTEÚDO PRINCIPAL -->
+<main>
+
+<!-- VISÃO GERAL -->
+<section id="visao-geral">
+  <div class="toc-hero">
+    <h1>SqlBackup — Manual do Usuário</h1>
+    <p>Sistema de backup automatizado para SQL Server Express, Standard e Enterprise</p>
+  </div>
+
+  <p>O SqlBackup é um sistema completo de backup automatizado para SQL Server. Ele detecta a edição do servidor, escolhe a estratégia correta de backup (SIMPLE ou FULL Recovery), executa os backups no horário certo, monitora a saúde do banco e envia alertas via Telegram e painel web.</p>
+
+  <div class="callout callout-ok">
+    <strong>Princípio fundamental:</strong> o motor nunca muda o Recovery Model automaticamente. Se o banco está em SIMPLE, fica em SIMPLE. Se está em FULL, fica em FULL. A decisão é sempre do administrador — o sistema apenas alerta quando os thresholds são atingidos.
+  </div>
+</section>
+
+<!-- COMPONENTES -->
+<section id="componentes">
+  <h2>Componentes do Sistema</h2>
+  <table class="param-table">
+    <thead><tr><th>Executável</th><th>Função</th><th>Quando usar</th></tr></thead>
+    <tbody>
+      <tr><td class="param-name">SqlBackup.exe</td><td>Motor de backup — executa os backups, valida LSN, gera LOGs/Diferenciais</td><td>Executado automaticamente pelo Agendador de Tarefas do Windows</td></tr>
+      <tr><td class="param-name">SqlBackupConfig.exe</td><td>Painel de configuração visual com 7 abas, validação inteligente e navegação direta ao campo problemático</td><td>Configuração inicial e ajustes de parâmetros</td></tr>
+      <tr><td class="param-name">SqlBackupTray.exe</td><td>Ícone na bandeja do sistema — mostra status e permite acesso rápido</td><td>Monitoramento local no servidor</td></tr>
+      <tr><td class="param-name">Monitor Web</td><td>Painel web em tempo real com cards por cliente, gráficos de tamanho e histórico de eventos</td><td>Monitoramento remoto de múltiplos clientes</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- INSTALAÇÃO -->
+<section id="instalacao">
+  <h2>Instalação</h2>
+  <div class="step"><div class="step-num">1</div><div class="step-body"><strong>Execute SqlBackupConfig.exe</strong>Configure o banco, pastas e agendamento nas 7 abas. Ao salvar, o sistema cria automaticamente a tarefa no Agendador do Windows.</div></div>
+  <div class="step"><div class="step-num">2</div><div class="step-body"><strong>Configure o Monitor Remoto (opcional)</strong>Informe a URL da API e a API Key na aba Monitor Remoto para ver os backups no painel web.</div></div>
+  <div class="step"><div class="step-num">3</div><div class="step-body"><strong>Execute o teste</strong>Na aba Teste & Log, clique em "Executar agora" para confirmar que tudo funciona antes do primeiro ciclo automático.</div></div>
+  <div class="callout callout-warn">O SqlBackup.exe deve estar na mesma pasta que o appsettings.json. Não mova os arquivos separadamente.</div>
+</section>
+
+<!-- ABAS DE CONFIGURAÇÃO -->
+<section id="aba-banco">
+  <h2>🗄 Aba — Banco de Dados</h2>
+  <p>Primeira aba — configura a conexão com o SQL Server.</p>
+  <table class="param-table">
+    <thead><tr><th>Campo</th><th>Descrição</th><th>Exemplo</th></tr></thead>
+    <tbody>
+      <tr><td class="param-name">Instância</td><td>Nome da instância SQL Server. Use <code>localhost</code> para instância padrão ou <code>.\SQLEXPRESS</code> para Express</td><td>localhost</td></tr>
+      <tr><td class="param-name">Porta</td><td>Porta TCP do SQL Server. Padrão: 1433</td><td>1433</td></tr>
+      <tr><td class="param-name">Banco de Dados</td><td>Nome exato do banco que será feito backup</td><td>food</td></tr>
+      <tr><td class="param-name">Usuário / Senha</td><td>Credenciais SQL Auth. O usuário precisa ter permissão de BACKUP DATABASE</td><td>user_infototal</td></tr>
+    </tbody>
+  </table>
+  <div class="callout callout-info">Use o botão "Testar conexão" antes de salvar para confirmar que as credenciais estão corretas.</div>
+</section>
+
+<section id="aba-pastas">
+  <h2>📁 Aba — Pastas & Retenção</h2>
+  <p>Define onde os backups são armazenados e por quanto tempo são mantidos.</p>
+  <table class="param-table">
+    <thead><tr><th>Campo</th><th>Descrição</th><th>Recomendado</th></tr></thead>
+    <tbody>
+      <tr><td class="param-name">Pasta Base</td><td>Pasta raiz onde os ciclos são criados. Deve ter espaço suficiente para <code>MaxCopias</code> ciclos completos</td><td>C:\Infototal\Backup</td></tr>
+      <tr><td class="param-name">Máx. Cópias</td><td>Quantos ciclos completos (ZIP) são mantidos. Cada ciclo contém o FULL + todos os incrementais do período</td><td>3 (≈21 dias com 1 FULL/semana)</td></tr>
+      <tr><td class="param-name">Máx. Dias ZIP</td><td>Quantos ZIPs de ciclos quebrados são mantidos separadamente</td><td>5</td></tr>
+    </tbody>
+  </table>
+  <div class="callout callout-warn"><strong>Cálculo de retenção:</strong> com 1 FULL por semana e MaxCopias=3, o sistema mantém ≈21 dias de histórico. Com 3 FULLs por semana e MaxCopias=2, mantém apenas ≈5 dias.</div>
+</section>
+
+<section id="aba-agendamento">
+  <h2>📅 Aba — Agendamento</h2>
+  <p>Define quando e com que frequência os backups são executados.</p>
+  <table class="param-table">
+    <thead><tr><th>Campo</th><th>Descrição</th><th>Recomendado</th></tr></thead>
+    <tbody>
+      <tr><td class="param-name">Intervalo (horas)</td><td>Frequência de execução. A cada X horas o motor roda e decide o que fazer (LOG, Diferencial ou nada)</td><td>3h para produção ativa</td></tr>
+      <tr><td class="param-name">Dias de FULL</td><td>Dias da semana em que o FULL é executado. <strong>Recomendado: apenas 1 dia por semana.</strong> Múltiplos dias criam ciclos curtos e desperdiçam disco</td><td>["Segunda"]</td></tr>
+      <tr><td class="param-name">Hora do FULL</td><td>Horário em que o FULL inicia. Deve ser na madrugada, longe do horário de produção</td><td>01:00</td></tr>
+      <tr><td class="param-name">Janela FULL Início/Fim</td><td>Janela segura para FULL de emergência. Fora dessa janela, o motor nunca gera FULL não planejado</td><td>00:00 a 05:00</td></tr>
+    </tbody>
+  </table>
+  <div class="callout callout-err"><strong>Atenção:</strong> nunca coloque um dia de FULL no mesmo dia do DBCC. O validador bloqueia isso automaticamente.</div>
+</section>
+
+<section id="aba-manutencao">
+  <h2>🔧 Aba — Manutenção</h2>
+  <p>Configura DBCC CHECKDB, reorganização de índices e thresholds de estratégia.</p>
+  <table class="param-table">
+    <thead><tr><th>Campo</th><th>Descrição</th><th>Recomendado</th></tr></thead>
+    <tbody>
+      <tr><td class="param-name">Dia/Hora DBCC</td><td>DBCC CHECKDB verifica integridade física e lógica do banco. Operação pesada — execute em horário de baixo uso</td><td>Sábado 22:00</td></tr>
+      <tr><td class="param-name">Dia/Hora Índices</td><td>Reorganização e rebuild de índices fragmentados. Use dia diferente do DBCC ou com ≥3h de intervalo</td><td>Domingo 03:00</td></tr>
+      <tr><td class="param-name">Threshold Fragmentação</td><td>% mínimo para acionar REORGANIZE. Abaixo disso, o índice é ignorado</td><td>20%</td></tr>
+      <tr><td class="param-name">Threshold Rebuild</td><td>% mínimo para acionar REBUILD (mais eficaz que REORGANIZE, mas bloqueia tabela em Express/Standard)</td><td>40%</td></tr>
+      <tr><td class="param-name">Threshold Modificado</td><td>% de páginas modificadas para alerta de escrita intensa. <strong>Use 0 para desativar</strong> — valores baixos causam falsos positivos</td><td>0 (desativado)</td></tr>
+      <tr><td class="param-name">Threshold Tamanho (GB)</td><td>Tamanho do banco para alerta. O motor <strong>não muda para FULL automaticamente</strong> — apenas alerta</td><td>30 GB</td></tr>
+      <tr><td class="param-name">Reserva Memória %</td><td>Limite máximo de RAM para o SQL Server (sp_configure max server memory)</td><td>50%</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="aba-monitor">
+  <h2>📡 Aba — Monitor Remoto</h2>
+  <p>Configura o envio de eventos para o painel web e alertas via Telegram.</p>
+  <table class="param-table">
+    <thead><tr><th>Campo</th><th>Descrição</th></tr></thead>
+    <tbody>
+      <tr><td class="param-name">Monitor URL</td><td>URL da API do monitor web (ex: https://sqlbackup-monitor.onrender.com)</td></tr>
+      <tr><td class="param-name">Monitor API Key</td><td>Chave de autenticação da API. Deve ser a mesma configurada no servidor do monitor</td></tr>
+      <tr><td class="param-name">Monitor Cliente</td><td>Nome do cliente para identificação no painel. Se vazio, usa o nome do banco</td></tr>
+      <tr><td class="param-name">Telegram Token</td><td>Token do bot do Telegram obtido via @BotFather</td></tr>
+      <tr><td class="param-name">Telegram Chat ID</td><td>ID do chat ou grupo onde os alertas serão enviados</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="aba-teste">
+  <h2>🧪 Aba — Teste & Log</h2>
+  <p>Permite executar o motor manualmente e visualizar o log da última execução.</p>
+  <ul>
+    <li><strong>Executar agora:</strong> roda o SqlBackup.exe imediatamente com a configuração atual</li>
+    <li><strong>Ver log:</strong> exibe o arquivo de log da última execução com colorização por nível</li>
+    <li><strong>Abrir pasta:</strong> abre o Explorer na pasta base de backup</li>
+  </ul>
+  <div class="callout callout-info">Use esta aba após qualquer mudança de configuração para confirmar que o comportamento é o esperado antes do próximo ciclo automático.</div>
+</section>
+
+<section id="aba-restauracao">
+  <h2>🔄 Aba — Restauração</h2>
+  <p>Interface para restauração de backups em caso de desastre ou necessidade de ponto de recuperação.</p>
+  <div class="callout callout-err"><strong>Atenção:</strong> a restauração sobrescreve o banco de dados atual. Sempre confirme o ponto de restauração antes de executar.</div>
+</section>
+
+<!-- MOTOR -->
+<section id="estrategias">
+  <h2>Estratégias de Backup — SIMPLE vs FULL</h2>
+  <p>O motor detecta automaticamente o Recovery Model do banco e age de acordo:</p>
+
+  <h3>Modo SIMPLE + Diferencial</h3>
+  <ul>
+    <li>Backup FULL no(s) dia(s) configurado(s) em <code>DiasFull</code></li>
+    <li>Backup DIFERENCIAL nos demais dias — captura apenas as páginas modificadas desde o último FULL</li>
+    <li>Log de transação é truncado automaticamente pelo SQL Server — sem acumulação de LOG</li>
+    <li>Ideal para bancos de até ~30 GB com escrita moderada</li>
+  </ul>
+
+  <h3>Modo FULL Recovery + LOG de Transação</h3>
+  <ul>
+    <li>Backup FULL no(s) dia(s) configurado(s) em <code>DiasFull</code></li>
+    <li>Backup de LOG a cada <code>IntervalHoras</code> — permite restauração point-in-time</li>
+    <li>Log de transação NÃO é truncado automaticamente — cresce até o backup de LOG ser executado</li>
+    <li>Ideal para bancos de produção com necessidade de RPO baixo (perda máxima = IntervalHoras)</li>
+  </ul>
+
+  <div class="callout callout-ok"><strong>Como mudar para FULL Recovery manualmente:</strong><br>
+  Execute no Management Studio: <code>ALTER DATABASE [food] SET RECOVERY FULL</code><br>
+  O motor detecta na próxima execução e passa a gerar LOGs automaticamente.</div>
+</section>
+
+<section id="ciclos">
+  <h2>Ciclos de Backup</h2>
+  <p>Cada ciclo começa com um FULL e termina quando o próximo FULL é executado. Os arquivos são organizados em pastas por ciclo:</p>
+  <pre><code>C:\Infototal\Backup\
+  ciclo_13052026\          ← ciclo atual
+    food_full_13052026.bak
+    food_log_p01_130526_0100.bak
+    food_log_p01_130526_0400.bak
+    estrategia.txt         ← documentação automática da estratégia escolhida
+  zip\
+    ciclo_06052026.zip     ← ciclos anteriores compactados
+    ciclo_30042026.zip</code></pre>
+
+  <h3>Quebra de Ciclo</h3>
+  <p>Uma quebra de ciclo ocorre quando um FULL externo (feito fora do sistema, ex: no Management Studio) é detectado no msdb. O motor:</p>
+  <ol>
+    <li>Compacta o ciclo atual em <code>quebra_DDMMYYYY.zip</code></li>
+    <li>Cria uma nova pasta de ciclo</li>
+    <li>Sincroniza o FULL externo como nova base</li>
+  </ol>
+  <div class="callout callout-warn">Um LOG mais recente que o FULL local <strong>não é</strong> quebra de ciclo — é comportamento normal em modo FULL+LOG. O sistema trata isso corretamente desde a versão atual.</div>
+</section>
+
+<section id="travas">
+  <h2>Travas de Segurança</h2>
+  <p>O sistema possui múltiplas travas para evitar FULL indevido em horário de produção:</p>
+
+  <h3>Trava 1 — Dia/Hora do FULL</h3>
+  <p>Antes de gerar qualquer FULL (inclusive de emergência), o motor verifica se o dia atual está em <code>DiasFull</code> e se o horário está dentro da janela <code>HoraFull ± IntervalHoras</code>. Fora da janela, registra alerta e aguarda.</p>
+
+  <h3>Trava 2 — Janela de Emergência</h3>
+  <p>Se <code>JanelaFullInicio</code> e <code>JanelaFullFim</code> estiverem configurados, FULLs de emergência (ex: cadeia de LOG quebrada) só são executados dentro dessa janela. Ex: <code>00:00</code> a <code>05:00</code> garante que o FULL nunca ocorre em horário comercial.</p>
+
+  <h3>Trava 3 — LOG não dispara quebra de ciclo</h3>
+  <p>Um backup de LOG mais recente que o FULL local é tratado como situação normal em modo FULL+LOG — não dispara quebra de ciclo nem FULL indevido.</p>
+
+  <h3>Trava 4 — Detecção de edição Express</h3>
+  <p>Em SQL Server Express, o motor nunca tenta REBUILD ONLINE (não suportado) e usa REORGANIZE como operação padrão não-bloqueante. REBUILD offline é executado apenas quando o servidor está ocioso (conexões ≤ 1, CPU ≤ 30%).</p>
+</section>
+
+<section id="validacao">
+  <h2>Validação Inteligente de Configuração</h2>
+  <p>Ao salvar a configuração, o sistema executa 10 regras de validação automaticamente. Cada alerta mostra um botão que leva diretamente ao campo problemático, com destaque vermelho por 4 segundos.</p>
+
+  <h3>Níveis de severidade</h3>
+  <ul>
+    <li><span class="badge badge-err">⛔ Bloqueio</span> — impede salvar, exige correção obrigatória</li>
+    <li><span class="badge badge-warn">⚠ Alerta</span> — permite salvar, mas recomenda correção</li>
+    <li><span class="badge badge-info">💡 Sugestão</span> — dica informativa, sem impacto no salvamento</li>
+  </ul>
+</section>
+
+<!-- MONITOR WEB -->
+<section id="monitor-cards">
+  <h2>Monitor Web — Cards de Status</h2>
+  <p>O painel web exibe um card por cliente/banco. Por padrão os cards são compactos — clique para expandir e ver todos os detalhes.</p>
+
+  <h3>Card colapsado (padrão)</h3>
+  <ul>
+    <li>Bolinha colorida de status (verde/laranja/vermelho)</li>
+    <li>Nome do cliente</li>
+    <li>CNPJ — clique no CNPJ para copiar para o clipboard (ícone ⎘)</li>
+    <li>Nome do banco e tempo desde o último backup</li>
+    <li>Badge de anomalia se houver problema</li>
+  </ul>
+
+  <h3>Card expandido (clique para abrir)</h3>
+  <ul>
+    <li>Detalhe da anomalia com o motivo exato</li>
+    <li>Tamanho dos dados e do log</li>
+    <li>Recovery Model e estratégia ativa</li>
+    <li>Barra de espaço usado (bancos Express — limite de 10 GB)</li>
+    <li>Próxima execução prevista</li>
+    <li>Histórico filtrado automaticamente para este cliente</li>
+  </ul>
+</section>
+
+<section id="monitor-anomalias">
+  <h2>Monitor Web — Anomalias e Cores</h2>
+  <table class="param-table">
+    <thead><tr><th>Cor</th><th>Significado</th><th>Causas comuns</th></tr></thead>
+    <tbody>
+      <tr><td>🟢 Verde</td><td>Normal — tudo OK</td><td>—</td></tr>
+      <tr><td>🟠 Laranja pulsando</td><td>Alerta — requer atenção</td><td>Ciclo atrasado além da tolerância configurada; Express acima de 80% do espaço</td></tr>
+      <tr><td>🔴 Vermelho pulsando</td><td>Crítico — ação necessária</td><td>Erro na última execução; Express acima de 95% do espaço (10 GB)</td></tr>
+    </tbody>
+  </table>
+  <p>A tolerância de atraso do ciclo é configurável no painel: campo <strong>Tolerância</strong> em minutos. Padrão: 30 minutos após o horário previsto.</p>
+</section>
+
+<!-- REFERÊNCIA -->
+<section id="appsettings">
+  <h2>Referência — appsettings.json</h2>
+  <p>Todos os parâmetros do sistema em ordem lógica:</p>
+  <table class="param-table">
+    <thead><tr><th>Parâmetro</th><th>Tipo</th><th>Descrição</th><th>Padrão</th></tr></thead>
+    <tbody>
+      <tr><td class="param-name">DbName</td><td>string</td><td>Nome do banco de dados</td><td>—</td></tr>
+      <tr><td class="param-name">Instance</td><td>string</td><td>Instância SQL Server</td><td>localhost</td></tr>
+      <tr><td class="param-name">Porta</td><td>int</td><td>Porta TCP</td><td>1433</td></tr>
+      <tr><td class="param-name">Usuario / Senha</td><td>string</td><td>Credenciais SQL Auth</td><td>—</td></tr>
+      <tr><td class="param-name">PastaBase</td><td>string</td><td>Pasta raiz dos backups</td><td>—</td></tr>
+      <tr><td class="param-name">IntervalHoras</td><td>int</td><td>Frequência de execução em horas</td><td>3</td></tr>
+      <tr><td class="param-name">DiasFull</td><td>string[]</td><td>Dias da semana para FULL. Recomendado: 1 dia</td><td>["Segunda"]</td></tr>
+      <tr><td class="param-name">HoraFull</td><td>HH:mm</td><td>Horário do FULL</td><td>01:00</td></tr>
+      <tr><td class="param-name">JanelaFullInicio</td><td>HH:mm</td><td>Início da janela segura para FULL emergencial</td><td>00:00</td></tr>
+      <tr><td class="param-name">JanelaFullFim</td><td>HH:mm</td><td>Fim da janela segura para FULL emergencial</td><td>05:00</td></tr>
+      <tr><td class="param-name">DiaSemanaDbcc</td><td>string</td><td>Dia do DBCC CHECKDB</td><td>Sábado</td></tr>
+      <tr><td class="param-name">HoraDbcc</td><td>HH:mm</td><td>Horário do DBCC</td><td>22:00</td></tr>
+      <tr><td class="param-name">DiaSemanaIndices</td><td>string</td><td>Dia da reorganização de índices</td><td>Domingo</td></tr>
+      <tr><td class="param-name">HoraIndices</td><td>HH:mm</td><td>Horário da reorganização de índices</td><td>03:00</td></tr>
+      <tr><td class="param-name">ThresholdFragmentacao</td><td>int %</td><td>Fragmentação mínima para REORGANIZE</td><td>20</td></tr>
+      <tr><td class="param-name">ThresholdRebuild</td><td>int %</td><td>Fragmentação mínima para REBUILD</td><td>40</td></tr>
+      <tr><td class="param-name">ThresholdSimpleGB</td><td>int</td><td>Tamanho para alerta (não muda estratégia)</td><td>30</td></tr>
+      <tr><td class="param-name">ThresholdModificadoPercent</td><td>int %</td><td>Escrita para alerta. Use 0 para desativar</td><td>0</td></tr>
+      <tr><td class="param-name">ThresholdLogPercent</td><td>int %</td><td>% do LOG em relação aos dados para shrink automático</td><td>150</td></tr>
+      <tr><td class="param-name">MaxCopias</td><td>int</td><td>Ciclos completos mantidos em ZIP</td><td>3</td></tr>
+      <tr><td class="param-name">MaxDiasZip</td><td>int</td><td>ZIPs de quebra de ciclo mantidos</td><td>5</td></tr>
+      <tr><td class="param-name">ReservaMemoriaPercent</td><td>int %</td><td>Limite de RAM para o SQL Server</td><td>50</td></tr>
+      <tr><td class="param-name">MonitorAtivo</td><td>bool</td><td>Ativa envio de eventos ao painel web</td><td>true</td></tr>
+      <tr><td class="param-name">MonitorUrl</td><td>string</td><td>URL da API do monitor</td><td>—</td></tr>
+      <tr><td class="param-name">MonitorApiKey</td><td>string</td><td>Chave de autenticação da API</td><td>—</td></tr>
+      <tr><td class="param-name">TelegramAtivo</td><td>bool</td><td>Ativa alertas via Telegram</td><td>true</td></tr>
+      <tr><td class="param-name">TelegramToken</td><td>string</td><td>Token do bot Telegram</td><td>—</td></tr>
+      <tr><td class="param-name">TelegramChatId</td><td>string</td><td>ID do chat de destino</td><td>—</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="regras-validacao">
+  <h2>Regras de Validação — Referência Completa</h2>
+
+  <div class="rule-card">
+    <div class="rule-code">R01 <span class="badge badge-err">Bloqueio</span></div>
+    <div class="rule-title">FULL e DBCC no mesmo dia</div>
+    <p>Impede salvar. FULL lê o banco inteiro e DBCC também — rodar os dois no mesmo dia satura o I/O.</p>
+  </div>
+  <div class="rule-card">
+    <div class="rule-code">R02 <span class="badge badge-warn">Alerta</span></div>
+    <div class="rule-title">FULL e Índices no mesmo dia</div>
+    <p>REBUILD de índices bloqueia tabelas (Express/Standard). Junto com o FULL, pode prolongar o impacto.</p>
+  </div>
+  <div class="rule-card">
+    <div class="rule-code">R03 <span class="badge badge-warn">Alerta</span></div>
+    <div class="rule-title">DBCC e Índices com menos de 3h de intervalo</div>
+    <p>DBCC pode demorar horas em bancos grandes. Se os Índices iniciarem antes do DBCC terminar, ambos competem pelo I/O.</p>
+  </div>
+  <div class="rule-card">
+    <div class="rule-code">R04 <span class="badge badge-warn">Alerta</span></div>
+    <div class="rule-title">HoraFull e HoraDbcc a menos de 2h no mesmo dia</div>
+    <p>O FULL dura vários minutos e o DBCC horas — podem se sobrepor se muito próximos.</p>
+  </div>
+  <div class="rule-card">
+    <div class="rule-code">R05 <span class="badge badge-warn">Alerta</span></div>
+    <div class="rule-title">Mais de 1 dia de FULL por semana</div>
+    <p>Cada FULL copia o banco inteiro. 3 FULLs/semana com MaxCopias=2 resulta em apenas 5 dias de histórico.</p>
+  </div>
+  <div class="rule-card">
+    <div class="rule-code">R06 <span class="badge badge-info">Sugestão</span></div>
+    <div class="rule-title">Horário de manutenção coincide com múltiplo do intervalo</div>
+    <p>DBCC ou Índices no exato horário de um ciclo de backup — ambos iniciam simultaneamente.</p>
+  </div>
+  <div class="rule-card">
+    <div class="rule-code">R07 <span class="badge badge-info">Sugestão</span></div>
+    <div class="rule-title">Retenção efetiva menor que 14 dias</div>
+    <p>Combinação de DiasFull e MaxCopias resulta em histórico insuficiente para produção.</p>
+  </div>
+  <div class="rule-card">
+    <div class="rule-code">R08 <span class="badge badge-info">Sugestão</span></div>
+    <div class="rule-title">ThresholdModificadoPercent pode gerar falso positivo</div>
+    <p>Valores abaixo de 70% podem ser atingidos pelo bitmap diferencial do SQL Server sem escrita real. Use 0 para desativar.</p>
+  </div>
+  <div class="rule-card">
+    <div class="rule-code">R09 <span class="badge badge-info">Sugestão</span></div>
+    <div class="rule-title">JanelaFull não configurada</div>
+    <p>Sem janela configurada, FULL de emergência pode ocorrer em qualquer horário.</p>
+  </div>
+  <div class="rule-card">
+    <div class="rule-code">R10 <span class="badge badge-info">Sugestão</span></div>
+    <div class="rule-title">HoraInicioCiclo obsoleto ainda preenchido</div>
+    <p>Parâmetro não usado desde v20. Pode causar confusão — deixar vazio.</p>
+  </div>
+</section>
+
+<section id="faq">
+  <h2>FAQ — Perguntas Frequentes</h2>
+
+  <h3>Por que o banco foi para FULL Recovery sem eu pedir?</h3>
+  <p>Isso ocorria em versões anteriores quando o <code>ThresholdModificadoPercent</code> usava a view <code>sys.dm_db_file_space_usage</code> sem filtrar o arquivo de log — o LOG inflacionava o percentual artificialmente. Na versão atual, a transição automática foi removida completamente. O motor nunca muda o Recovery Model.</p>
+
+  <h3>O que é "Quebra de ciclo"?</h3>
+  <p>Ocorre quando um FULL externo (feito manualmente no Management Studio ou por outra ferramenta) é detectado no msdb. O sistema compacta o ciclo atual e inicia um novo. <strong>Um LOG mais recente que o FULL local não é quebra de ciclo</strong> — isso foi corrigido na versão atual.</p>
+
+  <h3>Como reverter o banco de FULL para SIMPLE?</h3>
+  <p>Execute no Management Studio: <code>ALTER DATABASE [food] SET RECOVERY SIMPLE</code>. O motor detecta na próxima execução e passa a gerar Diferenciais. Se existir um arquivo <code>estrategia_lock.txt</code> na PastaBase, ele pode ser removido — na versão atual ele não é mais consultado.</p>
+
+  <h3>O REBUILD de índices funciona no Express?</h3>
+  <p>Sim, mas sem a opção ONLINE (exclusiva do Enterprise). No Express e Standard, o REBUILD bloqueia a tabela. O sistema detecta automaticamente a edição e executa REBUILD apenas quando o servidor está ocioso (≤1 conexão, CPU ≤30%, sem queries ativas). Se não encontrar janela livre, usa REORGANIZE como fallback — que nunca bloqueia.</p>
+
+  <h3>O painel web mostra "Nenhum evento registrado"</h3>
+  <p>Verifique se o <code>MonitorAtivo</code> está como <code>true</code> no appsettings.json e se a <code>MonitorUrl</code> e <code>MonitorApiKey</code> estão corretas. O monitor web hospedado no Render pode estar em modo sleep — o primeiro evento pode demorar até 30 segundos para acordar o serviço.</p>
+</section>
+
+<div style="margin-top:60px;padding-top:24px;border-top:1px solid var(--border);color:var(--muted);font-size:12px;text-align:center">
+  SqlBackup — Documentação gerada automaticamente · Versão atual
+</div>
+
+</main>
+</div>
+
+<script>
+// Highlight nav link on scroll
+const sections = document.querySelectorAll('section[id]');
+const navLinks = document.querySelectorAll('nav a');
+window.addEventListener('scroll', () => {
+  let current = '';
+  sections.forEach(s => { if (window.scrollY >= s.offsetTop - 80) current = s.id; });
+  navLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + current));
+});
+</script>
+</body>
+</html>
