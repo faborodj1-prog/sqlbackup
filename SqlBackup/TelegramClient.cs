@@ -407,7 +407,7 @@ namespace SqlBackup
             sb.Append($"\"RamTotalMB\":{ramTotalMB},");
             sb.Append($"\"SqlRamUsadaMB\":{sqlRamMB},");
             var versaoMotor = System.Reflection.Assembly.GetExecutingAssembly()
-                                  .GetName().Version?.ToString(3) ?? "0.0.0";
+                                  .GetName().Version?.ToString(4) ?? "0.0.0.0";
             sb.Append($"\"VersaoMotor\":{Jstr(versaoMotor)}");
             sb.Append('}');
 

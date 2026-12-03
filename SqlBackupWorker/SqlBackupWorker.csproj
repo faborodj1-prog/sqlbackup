@@ -7,9 +7,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>SqlBackupWorker</RootNamespace>
     <AssemblyName>SqlBackupWorker</AssemblyName>
-    <Version>2.0.0.4</Version>
-    <AssemblyVersion>2.0.0.4</AssemblyVersion>
-    <FileVersion>2.0.0.4</FileVersion>
+    <Version>2.0.0.5</Version>
+    <AssemblyVersion>2.0.0.5</AssemblyVersion>
+    <FileVersion>2.0.0.5</FileVersion>
 
     <!-- Publicação: single-file, self-contained, x86 -->
     <RuntimeIdentifier>win-x86</RuntimeIdentifier>

@@ -36,6 +36,14 @@ if ($waited -ge 60) {
     Write-Log "Servico parado apos ${waited}s."
 }
 
+# Mata qualquer instancia manual do Worker que ainda esteja rodando
+$procs = Get-Process -Name "SqlBackupWorker" -ErrorAction SilentlyContinue
+if ($procs) {
+    Write-Log "Encerrando $($procs.Count) instancia(s) manual(is) do SqlBackupWorker..."
+    $procs | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 2
+}
+
 # 2. Verifica pasta update\
 if (-not (Test-Path $UpdateDir)) {
     Write-Log "ERRO: pasta update\ nao encontrada em $UpdateDir"
