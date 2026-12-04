@@ -241,7 +241,7 @@
   .card-cnpj:hover .cnpj-copy-icon { opacity:.6; }
   .cnpj-copied { color:var(--ok) !important; opacity:1 !important; }
   /* banco sub */
-  .card-banco-compact { font-size:9px; color:var(--muted); padding:0 10px 4px; opacity:.65; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .card-banco-compact { font-size:9px; color:var(--text); padding:0 10px 4px; opacity:.9; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   /* hint */
   .expand-hint { font-size:8px; color:var(--muted); text-align:center; padding:1px 0 6px; opacity:.3; letter-spacing:.3px; transition:opacity .15s; }
   .card:hover .expand-hint { opacity:.6; }
@@ -645,30 +645,86 @@
 
           <!-- ABA: Manutenção -->
           <div id="adminTab-manutencao" class="admin-tab-content">
-            <div class="admin-grid">
+
+            <!-- Modo de execução -->
+            <div style="margin-bottom:14px;padding:10px 12px;background:var(--surface2,#1e293b);border-radius:6px;">
+              <div style="font-weight:700;font-size:11px;margin-bottom:8px;color:var(--text)">⚙ Modo de Execução das Manutenções</div>
+              <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;margin-bottom:6px;">
+                <input type="radio" name="adminModoMaint" id="adminModoTradicional" value="tradicional" onchange="toggleMaintInteligenteSection(false)" style="margin-top:2px;accent-color:var(--ok)" checked/>
+                <span style="font-size:11px"><strong>Tradicional</strong> — executa exatamente no dia e horário configurados</span>
+              </label>
+              <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;">
+                <input type="radio" name="adminModoMaint" id="adminModoInteligente" value="inteligente" onchange="toggleMaintInteligenteSection(true)" style="margin-top:2px;accent-color:var(--ok)"/>
+                <span style="font-size:11px"><strong>Inteligente</strong> — verifica carga do servidor antes de iniciar; adia se ocupado e força após o tempo máximo sem janela livre</span>
+              </label>
+            </div>
+
+            <!-- Parâmetros do modo Inteligente -->
+            <div id="adminInteligenteSection" class="admin-grid" style="opacity:.4;pointer-events:none;margin-bottom:14px;">
+              <div class="admin-field">
+                <label>Limite de conexões ativas</label>
+                <input type="number" id="adminLimiteConexoes" min="0" value="5"/>
+                <span class="hint">Adia se houver mais conexões ativas que este valor. 0 = desativado</span>
+              </div>
+              <div class="admin-field">
+                <label>Limite de CPU (%)</label>
+                <input type="number" id="adminLimiteCpu" min="0" max="100" value="50"/>
+                <span class="hint">Adia se CPU do servidor exceder este %. 0 = desativado</span>
+              </div>
+              <div class="admin-field">
+                <label>Forçar execução após (horas)</label>
+                <input type="number" id="adminMaxHorasAguardar" min="1" value="24"/>
+                <span class="hint">Executa mesmo com servidor ocupado após este tempo de espera</span>
+              </div>
+            </div>
+
+            <hr style="border:none;border-top:1px solid var(--border,#334);margin:4px 0 14px"/>
+
+            <!-- Toggle DBCC -->
+            <div style="margin-bottom:10px;padding:8px 10px;background:var(--surface2,#1e293b);border-radius:6px;display:flex;align-items:center;gap:10px;">
+              <input type="checkbox" id="adminDbccAtivo" onchange="toggleMaintSection('Dbcc',this.checked)" style="width:15px;height:15px;cursor:pointer;accent-color:var(--ok)"/>
+              <label for="adminDbccAtivo" style="cursor:pointer;font-weight:600;font-size:11px;margin:0">🔍 DBCC CHECKDB — Verificação de Integridade</label>
+            </div>
+            <div id="adminDbccSection" class="admin-grid" style="opacity:.4;pointer-events:none;margin-bottom:16px;">
               <div class="admin-field">
                 <label>Dia do DBCC CHECKDB</label>
                 <select id="adminDiaSemanaDbcc">
                   <option>Segunda</option><option>Terça</option><option>Quarta</option>
                   <option>Quinta</option><option>Sexta</option><option>Sábado</option><option>Domingo</option>
                 </select>
-                <span class="hint">Verificação de integridade do banco</span>
               </div>
               <div class="admin-field">
                 <label>Hora do DBCC</label>
                 <input type="time" id="adminHoraDbcc" value="23:00"/>
               </div>
+            </div>
+
+            <!-- Toggle Índices -->
+            <div style="margin-bottom:10px;padding:8px 10px;background:var(--surface2,#1e293b);border-radius:6px;display:flex;align-items:center;gap:10px;">
+              <input type="checkbox" id="adminIndicesAtivo" onchange="toggleMaintSection('Indices',this.checked)" style="width:15px;height:15px;cursor:pointer;accent-color:var(--ok)"/>
+              <label for="adminIndicesAtivo" style="cursor:pointer;font-weight:600;font-size:11px;margin:0">🔧 Reorganização de Índices</label>
+            </div>
+            <div id="adminIndicesSection" class="admin-grid" style="opacity:.4;pointer-events:none;">
               <div class="admin-field">
                 <label>Dia da Reorganização de Índices</label>
                 <select id="adminDiaSemanaIndices">
                   <option>Segunda</option><option>Terça</option><option>Quarta</option>
                   <option>Quinta</option><option>Sexta</option><option selected>Sábado</option><option>Domingo</option>
                 </select>
-                <span class="hint">Reorganize/Rebuild de índices fragmentados</span>
               </div>
               <div class="admin-field">
                 <label>Hora dos Índices</label>
                 <input type="time" id="adminHoraIndices" value="02:00"/>
+              </div>
+              <div class="admin-field">
+                <label>Fragmentação mínima para agir (%)</label>
+                <input type="number" id="adminThresholdFragmentacao" min="1" max="99" value="20"/>
+                <span class="hint">Abaixo deste valor o índice é ignorado</span>
+              </div>
+              <div class="admin-field">
+                <label>Fragmentação mínima para REBUILD (%)</label>
+                <input type="number" id="adminThresholdRebuild" min="2" max="99" value="40"/>
+                <span class="hint">Acima deste valor usa REBUILD em vez de REORGANIZE</span>
               </div>
             </div>
           </div>
@@ -1164,7 +1220,7 @@ function renderCards(rows) {
         ${anomBadge}
       </div>
       <div class="card-cnpj" title="Clique para copiar" onclick="copiarCnpj(event,'${n._doc}')">${n._doc} <span class="cnpj-copy-icon">⎘</span></div>
-      <div class="card-banco-compact">🗄 ${n._banco} ${tempoTag}</div>
+      <div class="card-banco-compact">🗄 ${n._banco} ${tempoTag}${n._versaoMotor ? `<span style="margin-left:6px;font-size:8.5px;font-family:monospace;color:var(--text);opacity:0.85">v${n._versaoMotor}</span>` : ''}</div>
       <div class="expand-hint">▸ expandir</div>
       <div class="card-body">
       ${anomDetailHtml}
@@ -1837,6 +1893,15 @@ function configDoUltimoLog(cnpjNorm, banco) {
   return cfg;
 }
 
+function toggleMaintSection(tipo, ativo) {
+  const sec = document.getElementById('admin' + tipo + 'Section');
+  if (sec) { sec.style.opacity = ativo ? '1' : '.4'; sec.style.pointerEvents = ativo ? '' : 'none'; }
+}
+function toggleMaintInteligenteSection(ativo) {
+  const sec = document.getElementById('adminInteligenteSection');
+  if (sec) { sec.style.opacity = ativo ? '1' : '.4'; sec.style.pointerEvents = ativo ? '' : 'none'; }
+}
+
 function preencherFormAdmin(cfg) {
   const v = cfg ?? {};
   setDiasSelecionados(v.diasFull ?? []);
@@ -1846,10 +1911,28 @@ function preencherFormAdmin(cfg) {
   document.getElementById('adminIntervalHoras').value              = v.intervalHoras          ?? 2;
   document.getElementById('adminJanelaInicio').value               = v.janelaFullInicio       ?? '00:30';
   document.getElementById('adminJanelaFim').value                  = v.janelaFullFim          ?? '03:00';
-  setSelectValue('adminDiaSemanaDbcc',    v.diaSemanaDbcc    ?? 'Sábado');
-  document.getElementById('adminHoraDbcc').value                   = v.horaDbcc               ?? '23:00';
-  setSelectValue('adminDiaSemanaIndices', v.diaSemanaIndices ?? 'Domingo');
-  document.getElementById('adminHoraIndices').value                = v.horaIndices            ?? '02:00';
+  // Modo inteligente
+  const inteligente = !!(v.manutencaoInteligente);
+  document.getElementById('adminModoInteligente').checked  = inteligente;
+  document.getElementById('adminModoTradicional').checked  = !inteligente;
+  toggleMaintInteligenteSection(inteligente);
+  document.getElementById('adminLimiteConexoes').value     = v.limiteConexoesManutencao   ?? 5;
+  document.getElementById('adminLimiteCpu').value          = v.limiteCpuManutencao        ?? 50;
+  document.getElementById('adminMaxHorasAguardar').value   = v.maxHorasAguardarManutencao ?? 24;
+  // DBCC
+  const dbccAtivo = v.dbccAtivo !== undefined ? !!(v.dbccAtivo) : !!(v.diaSemanaDbcc);
+  document.getElementById('adminDbccAtivo').checked = dbccAtivo;
+  toggleMaintSection('Dbcc', dbccAtivo);
+  setSelectValue('adminDiaSemanaDbcc', v.diaSemanaDbcc || 'Sábado');
+  document.getElementById('adminHoraDbcc').value = v.horaDbcc || '23:00';
+  // Índices
+  const idxAtivo = v.indicesAtivo !== undefined ? !!(v.indicesAtivo) : !!(v.diaSemanaIndices);
+  document.getElementById('adminIndicesAtivo').checked = idxAtivo;
+  toggleMaintSection('Indices', idxAtivo);
+  setSelectValue('adminDiaSemanaIndices', v.diaSemanaIndices || 'Domingo');
+  document.getElementById('adminHoraIndices').value = v.horaIndices || '02:00';
+  document.getElementById('adminThresholdFragmentacao').value = v.thresholdFragmentacao ?? 20;
+  document.getElementById('adminThresholdRebuild').value      = v.thresholdRebuild      ?? 40;
   document.getElementById('adminThresholdSimpleGB').value          = v.thresholdSimpleGB       ?? 30;
   document.getElementById('adminThresholdModificadoPercent').value = v.thresholdModificadoPercent ?? 60;
   document.getElementById('adminThresholdLogPercent').value        = v.thresholdLogPercent    ?? 30;
@@ -1870,10 +1953,18 @@ function coletarFormAdmin() {
     intervalHoras:            parseInt(document.getElementById('adminIntervalHoras').value)            || 2,
     janelaFullInicio:         document.getElementById('adminJanelaInicio').value,
     janelaFullFim:            document.getElementById('adminJanelaFim').value,
-    diaSemanaDbcc:            document.getElementById('adminDiaSemanaDbcc').value,
-    horaDbcc:                 document.getElementById('adminHoraDbcc').value,
-    diaSemanaIndices:         document.getElementById('adminDiaSemanaIndices').value,
-    horaIndices:              document.getElementById('adminHoraIndices').value,
+    manutencaoInteligente:    document.getElementById('adminModoInteligente').checked,
+    limiteConexoesManutencao: parseInt(document.getElementById('adminLimiteConexoes').value)    || 0,
+    limiteCpuManutencao:      parseInt(document.getElementById('adminLimiteCpu').value)         || 0,
+    maxHorasAguardarManutencao: parseInt(document.getElementById('adminMaxHorasAguardar').value) || 24,
+    dbccAtivo:                document.getElementById('adminDbccAtivo').checked,
+    diaSemanaDbcc:            document.getElementById('adminDbccAtivo').checked    ? document.getElementById('adminDiaSemanaDbcc').value    : '',
+    horaDbcc:                 document.getElementById('adminDbccAtivo').checked    ? document.getElementById('adminHoraDbcc').value          : '',
+    indicesAtivo:             document.getElementById('adminIndicesAtivo').checked,
+    diaSemanaIndices:         document.getElementById('adminIndicesAtivo').checked ? document.getElementById('adminDiaSemanaIndices').value  : '',
+    horaIndices:              document.getElementById('adminIndicesAtivo').checked ? document.getElementById('adminHoraIndices').value        : '',
+    thresholdFragmentacao:    parseInt(document.getElementById('adminThresholdFragmentacao').value) || 20,
+    thresholdRebuild:         parseInt(document.getElementById('adminThresholdRebuild').value)      || 40,
     thresholdSimpleGB:        parseInt(document.getElementById('adminThresholdSimpleGB').value)         || 0,
     thresholdModificadoPercent: parseInt(document.getElementById('adminThresholdModificadoPercent').value) || 0,
     thresholdLogPercent:      parseInt(document.getElementById('adminThresholdLogPercent').value)       || 0,

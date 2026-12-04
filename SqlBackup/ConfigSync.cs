@@ -157,18 +157,21 @@ namespace SqlBackup
                 if (!string.IsNullOrWhiteSpace(_cfg.JanelaFullFim))
                     backup["JanelaFullFim"] = _cfg.JanelaFullFim;
 
-                // ── Manutenção ────────────────────────────────────────
-                if (!string.IsNullOrWhiteSpace(_cfg.DiaSemanaDbcc))
-                    backup["DiaSemanaDbcc"] = _cfg.DiaSemanaDbcc;
+                // ── Manutenção — modo ─────────────────────────────────
+                backup["ManutencaoInteligente"]    = _cfg.ManutencaoInteligente;
+                backup["LimiteConexoesManutencao"] = _cfg.LimiteConexoesManutencao;
+                backup["LimiteCpuManutencao"]      = _cfg.LimiteCpuManutencao;
+                backup["MaxHorasAguardarManutencao"] = _cfg.MaxHorasAguardarManutencao;
 
-                if (!string.IsNullOrWhiteSpace(_cfg.HoraDbcc))
-                    backup["HoraDbcc"] = _cfg.HoraDbcc;
+                // ── Manutenção — DBCC (string vazia = desativado) ─────
+                backup["DiaSemanaDbcc"] = _cfg.DiaSemanaDbcc ?? "";
+                backup["HoraDbcc"]      = _cfg.HoraDbcc      ?? "";
 
-                if (!string.IsNullOrWhiteSpace(_cfg.DiaSemanaIndices))
-                    backup["DiaSemanaIndices"] = _cfg.DiaSemanaIndices;
-
-                if (!string.IsNullOrWhiteSpace(_cfg.HoraIndices))
-                    backup["HoraIndices"] = _cfg.HoraIndices;
+                // ── Manutenção — Índices ───────────────────────────────
+                backup["DiaSemanaIndices"]     = _cfg.DiaSemanaIndices ?? "";
+                backup["HoraIndices"]          = _cfg.HoraIndices      ?? "";
+                backup["ThresholdFragmentacao"] = _cfg.ThresholdFragmentacao;
+                backup["ThresholdRebuild"]      = _cfg.ThresholdRebuild;
 
                 // ── Thresholds ────────────────────────────────────────
                 if (_cfg.ThresholdSimpleGB >= 0)
@@ -232,17 +235,48 @@ namespace SqlBackup
             if (!string.IsNullOrWhiteSpace(r.JanelaFullFim))
                 _cfg.JanelaFullFim = r.JanelaFullFim;
 
-            if (!string.IsNullOrWhiteSpace(r.DiaSemanaDbcc))
-                _cfg.DiaSemanaDbcc = r.DiaSemanaDbcc;
+            // Modo inteligente
+            if (r.ManutencaoInteligente.HasValue)
+                _cfg.ManutencaoInteligente = r.ManutencaoInteligente.Value;
 
-            if (!string.IsNullOrWhiteSpace(r.HoraDbcc))
-                _cfg.HoraDbcc = r.HoraDbcc;
+            if (r.LimiteConexoesManutencao >= 0)
+                _cfg.LimiteConexoesManutencao = r.LimiteConexoesManutencao;
 
-            if (!string.IsNullOrWhiteSpace(r.DiaSemanaIndices))
-                _cfg.DiaSemanaIndices = r.DiaSemanaIndices;
+            if (r.LimiteCpuManutencao >= 0)
+                _cfg.LimiteCpuManutencao = r.LimiteCpuManutencao;
 
-            if (!string.IsNullOrWhiteSpace(r.HoraIndices))
-                _cfg.HoraIndices = r.HoraIndices;
+            if (r.MaxHorasAguardarManutencao >= 0)
+                _cfg.MaxHorasAguardarManutencao = r.MaxHorasAguardarManutencao;
+
+            // DBCC — usa DbccAtivo para controlar ativar/desativar explicitamente
+            if (r.DbccAtivo.HasValue && !r.DbccAtivo.Value)
+            {
+                _cfg.DiaSemanaDbcc = "";
+                _cfg.HoraDbcc      = "";
+            }
+            else
+            {
+                if (!string.IsNullOrWhiteSpace(r.DiaSemanaDbcc)) _cfg.DiaSemanaDbcc = r.DiaSemanaDbcc;
+                if (!string.IsNullOrWhiteSpace(r.HoraDbcc))      _cfg.HoraDbcc      = r.HoraDbcc;
+            }
+
+            // Índices — idem
+            if (r.IndicesAtivo.HasValue && !r.IndicesAtivo.Value)
+            {
+                _cfg.DiaSemanaIndices = "";
+                _cfg.HoraIndices      = "";
+            }
+            else
+            {
+                if (!string.IsNullOrWhiteSpace(r.DiaSemanaIndices)) _cfg.DiaSemanaIndices = r.DiaSemanaIndices;
+                if (!string.IsNullOrWhiteSpace(r.HoraIndices))      _cfg.HoraIndices      = r.HoraIndices;
+            }
+
+            if (r.ThresholdFragmentacao >= 0)
+                _cfg.ThresholdFragmentacao = r.ThresholdFragmentacao;
+
+            if (r.ThresholdRebuild >= 0)
+                _cfg.ThresholdRebuild = r.ThresholdRebuild;
 
             if (r.ThresholdSimpleGB >= 0)
                 _cfg.ThresholdSimpleGB = r.ThresholdSimpleGB;
@@ -283,10 +317,22 @@ namespace SqlBackup
         public int           IntervalHoras              { get; set; }
         public string?       JanelaFullInicio           { get; set; }
         public string?       JanelaFullFim              { get; set; }
+        // Manutenção — modo
+        public bool?         ManutencaoInteligente      { get; set; }
+        public int           LimiteConexoesManutencao   { get; set; } = -1;
+        public int           LimiteCpuManutencao        { get; set; } = -1;
+        public int           MaxHorasAguardarManutencao { get; set; } = -1;
+        // Manutenção — DBCC
+        public bool?         DbccAtivo                  { get; set; }
         public string?       DiaSemanaDbcc              { get; set; }
-        public string?       HoraDbcc                  { get; set; }
+        public string?       HoraDbcc                   { get; set; }
+        // Manutenção — Índices
+        public bool?         IndicesAtivo               { get; set; }
         public string?       DiaSemanaIndices           { get; set; }
-        public string?       HoraIndices               { get; set; }
+        public string?       HoraIndices                { get; set; }
+        public int           ThresholdFragmentacao      { get; set; } = -1;
+        public int           ThresholdRebuild           { get; set; } = -1;
+        // Thresholds
         public int           ThresholdSimpleGB          { get; set; } = -1;
         public int           ThresholdModificadoPercent { get; set; } = -1;
         public int           ThresholdLogPercent        { get; set; } = -1;
