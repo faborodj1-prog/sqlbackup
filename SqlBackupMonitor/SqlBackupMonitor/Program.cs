@@ -482,6 +482,21 @@ app.MapGet("/api/config", async () =>
 });
 
 // ════════════════════════════════════════════════════════════════════════════
+// GET /api/config/all — retorna todos os configs (cnpjNorm, banco, configJson)
+// Usado pelo dashboard para exibir acessos remotos nos cards
+// ════════════════════════════════════════════════════════════════════════════
+app.MapGet("/api/config/all", async () =>
+{
+    await using var conn = new NpgsqlConnection(connStr);
+    var rows = await conn.QueryAsync(@"
+        SELECT ""ClienteCNPJ"" AS ""cnpjNorm"",
+               ""BancoNome""   AS ""banco"",
+               ""ConfigJson""  AS ""configJson""
+        FROM ""BackupConfigs""");
+    return Results.Ok(rows);
+});
+
+// ════════════════════════════════════════════════════════════════════════════
 // GET /api/config/{cnpjNorm}/{banco} — retorna config de um banco (público)
 // Usado pelo SqlBackup.exe (ConfigSync.cs) — autenticado por X-Api-Key
 // ════════════════════════════════════════════════════════════════════════════

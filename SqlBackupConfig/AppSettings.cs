@@ -46,9 +46,10 @@ namespace SqlBackupConfig
         // Retenção
         public int MaxDiasAnteriores { get; set; } = 10;
         public int MaxDiasZip        { get; set; } = 5;
+        public int MaxQuebrasZip     { get; set; } = 5;
         public int MaxDiasRecente    { get; set; } = 7;
         public int MaxDiasBusca      { get; set; } = 10;
-        public int MaxCopias     { get; set; } = 2;
+        public int MaxCopias         { get; set; } = 2;
 
         // Modo de execução: "Agendador" ou "Servico"
         public string ModoExecucao { get; set; } = "Agendador";

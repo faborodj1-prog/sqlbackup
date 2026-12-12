@@ -242,6 +242,14 @@
   .cnpj-copied { color:var(--ok) !important; opacity:1 !important; }
   /* banco sub */
   .card-banco-compact { font-size:9px; color:var(--text); padding:0 10px 4px; opacity:.9; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  /* acessos remotos no card */
+  .card-acessos { padding:0 10px 4px; display:flex; flex-direction:column; gap:2px; }
+  .card-acesso { font-size:9px; color:var(--muted); display:flex; align-items:center; gap:4px; cursor:pointer; transition:color .15s; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:1px 0; }
+  .card-acesso:hover { color:var(--ok); }
+  .acesso-id { font-family:monospace; color:var(--text); font-size:9.5px; font-weight:600; opacity:.85; }
+  .acesso-copy-icon { font-size:8px; opacity:0; transition:opacity .15s; flex-shrink:0; }
+  .card-acesso:hover .acesso-copy-icon { opacity:.6; }
+  .acesso-copied { color:var(--ok) !important; opacity:1 !important; }
   /* hint */
   .expand-hint { font-size:8px; color:var(--muted); text-align:center; padding:1px 0 6px; opacity:.3; letter-spacing:.3px; transition:opacity .15s; }
   .card:hover .expand-hint { opacity:.6; }
@@ -309,11 +317,39 @@
     font-family:var(--mono); font-size:12px; padding:5px 10px; border-radius:4px; outline:none; height:30px; }
   .admin-field input:focus, .admin-field select:focus { border-color:var(--accent); }
   .admin-field .hint { font-size:9px; color:var(--muted); opacity:.6; margin-top:1px; }
+  .itip {
+    display:inline-flex; align-items:center; justify-content:center;
+    width:13px; height:13px; border-radius:50%;
+    background:var(--accent); color:#fff; font-size:8px; font-weight:700;
+    cursor:help; margin-left:4px; opacity:.65; transition:opacity .15s;
+    vertical-align:middle; flex-shrink:0; text-decoration:none;
+    font-style:normal; line-height:1;
+  }
+  .itip:hover { opacity:1; }
   .admin-dias { display:flex; gap:6px; flex-wrap:wrap; }
   .admin-dia-btn { height:26px; padding:0 10px; background:var(--bg); border:1px solid var(--border2);
     color:var(--muted); font-family:var(--mono); font-size:10px; border-radius:4px; cursor:pointer; transition:all .15s; }
   .admin-dia-btn.sel { background:rgba(59,130,246,.2); border-color:var(--accent); color:var(--accent); font-weight:700; }
   .admin-sep { height:1px; background:var(--border); margin:14px 0; }
+  /* Acessos remotos no form admin */
+  .admin-acesso-row { display:flex; gap:6px; align-items:center; }
+  .admin-acesso-row input { background:var(--bg); border:1px solid var(--border2); color:var(--text);
+    font-family:var(--mono); font-size:11px; padding:4px 8px; border-radius:4px; outline:none; height:28px; }
+  .admin-acesso-row input:focus { border-color:var(--accent); }
+  .admin-acesso-row .ac-nome { flex:1.2; min-width:0; }
+  .admin-acesso-row .ac-id   { flex:1.5; min-width:0; }
+  .admin-acesso-row .ac-maq  { flex:1; min-width:0; }
+  .admin-acesso-row .ac-remove { background:transparent; border:1px solid var(--erro); color:var(--erro);
+    border-radius:4px; padding:3px 8px; cursor:pointer; font-size:11px; flex-shrink:0; }
+  .admin-acesso-row .ac-remove:hover { background:rgba(239,68,68,.1); }
+  .admin-acesso-labels { display:flex; gap:6px; margin-bottom:4px; }
+  .admin-acesso-labels span { font-size:9px; color:var(--muted); font-weight:600; letter-spacing:.8px; text-transform:uppercase; }
+  .admin-acesso-labels .lbl-nome { flex:1.2; }
+  .admin-acesso-labels .lbl-id   { flex:1.5; }
+  .admin-acesso-labels .lbl-maq  { flex:1; }
+  .btn-add-acesso { background:transparent; border:1px dashed var(--accent); color:var(--accent);
+    border-radius:4px; padding:5px 12px; cursor:pointer; font-size:11px; width:100%; margin-top:8px; }
+  .btn-add-acesso:hover { background:rgba(99,102,241,.1); }
   .admin-actions { display:flex; gap:10px; flex-wrap:wrap; padding-top:14px; border-top:1px solid var(--border); }
   .btn-save   { flex:1; height:34px; background:var(--accent); border:none; color:#fff;
     font-family:var(--mono); font-size:12px; border-radius:4px; cursor:pointer; font-weight:600; transition:opacity .15s; }
@@ -589,13 +625,14 @@
             <button class="admin-tab-btn"        onclick="showAdminTab('thresholds',this)">📊 Thresholds</button>
             <button class="admin-tab-btn"        onclick="showAdminTab('retencao',this)">🗄 Retenção</button>
             <button class="admin-tab-btn"        onclick="showAdminTab('appconfig',this)">🏢 App Config</button>
+            <button class="admin-tab-btn"        onclick="showAdminTab('acessos',this)">🔗 Acessos</button>
           </div>
 
           <!-- ABA: Agendamento -->
           <div id="adminTab-agendamento" class="admin-tab-content active">
             <div class="admin-grid">
               <div class="admin-field" style="grid-column:1/-1">
-                <label>Dias do FULL</label>
+                <label>Dias do FULL <span class="itip" title="Dias da semana em que o backup FULL será executado. O FULL é a base do ciclo — cria um arquivo .bak completo do banco. Deve-se escolher dias com menor movimento. Ex: Terça e Quinta = um FULL a cada ~3 dias.">i</span></label>
                 <div class="admin-dias" id="adminDiasFull">
                   <button class="admin-dia-btn" data-dia="Segunda"  onclick="toggleDia(this)">Seg</button>
                   <button class="admin-dia-btn" data-dia="Terça"    onclick="toggleDia(this)">Ter</button>
@@ -605,10 +642,9 @@
                   <button class="admin-dia-btn" data-dia="Sábado"   onclick="toggleDia(this)">Sáb</button>
                   <button class="admin-dia-btn" data-dia="Domingo"  onclick="toggleDia(this)">Dom</button>
                 </div>
-                <span class="hint">Dias da semana em que o FULL será executado</span>
               </div>
               <div class="admin-field" style="grid-column:1/-1">
-                <label>Dias do Incremental</label>
+                <label>Dias do Incremental <span class="itip" title="Dias em que os backups incrementais (diferencial ou LOG) serão executados. Normalmente todos os dias. Se deixar nenhum selecionado, o motor usa todos os dias por padrão.">i</span></label>
                 <div class="admin-dias" id="adminDiasIncremental">
                   <button class="admin-dia-btn sel" data-dia="Segunda"  onclick="toggleDia(this)">Seg</button>
                   <button class="admin-dia-btn sel" data-dia="Terça"    onclick="toggleDia(this)">Ter</button>
@@ -618,27 +654,22 @@
                   <button class="admin-dia-btn sel" data-dia="Sábado"   onclick="toggleDia(this)">Sáb</button>
                   <button class="admin-dia-btn sel" data-dia="Domingo"  onclick="toggleDia(this)">Dom</button>
                 </div>
-                <span class="hint">Dias em que os backups incrementais serão executados (normalmente todos os dias)</span>
               </div>
               <div class="admin-field">
-                <label>Hora do FULL</label>
+                <label>Hora do FULL <span class="itip" title="Horário de início do backup FULL (HH:mm). Escolha um horário de baixo movimento. Os slots de incrementais são calculados com base neste horário como âncora.">i</span></label>
                 <input type="time" id="adminHoraFull" value="01:00"/>
-                <span class="hint">Horário de início do FULL (HH:mm)</span>
               </div>
               <div class="admin-field">
-                <label>Intervalo Incremental (horas)</label>
+                <label>Intervalo Incremental (horas) <span class="itip" title="De quantas em quantas horas o motor roda o incremental (diferencial ou LOG). Ex: 2 = backups às 01:00, 03:00, 05:00… Os slots são alinhados à hora do FULL.">i</span></label>
                 <input type="number" id="adminIntervalHoras" min="1" max="24" value="2"/>
-                <span class="hint">Frequência de backups entre FULLs</span>
               </div>
               <div class="admin-field">
-                <label>Janela FULL — Início</label>
+                <label>Janela FULL — Início <span class="itip" title="Início da janela segura para FULL emergencial (ex: após quebra de ciclo ou corrupção). Fora desta janela o motor aguarda para evitar FULL duplo em horário de movimento.">i</span></label>
                 <input type="time" id="adminJanelaInicio" value="00:30"/>
-                <span class="hint">Início da janela segura para FULL emergencial</span>
               </div>
               <div class="admin-field">
-                <label>Janela FULL — Fim</label>
+                <label>Janela FULL — Fim <span class="itip" title="Fim da janela segura para FULL emergencial. O FULL de emergência só é executado se o horário atual estiver entre Início e Fim desta janela.">i</span></label>
                 <input type="time" id="adminJanelaFim" value="03:00"/>
-                <span class="hint">Fim da janela segura para FULL emergencial</span>
               </div>
             </div>
           </div>
@@ -662,19 +693,16 @@
             <!-- Parâmetros do modo Inteligente -->
             <div id="adminInteligenteSection" class="admin-grid" style="opacity:.4;pointer-events:none;margin-bottom:14px;">
               <div class="admin-field">
-                <label>Limite de conexões ativas</label>
+                <label>Limite de conexões ativas <span class="itip" title="No modo Inteligente, adia a manutenção se houver mais conexões ativas que este valor. 0 = desativado (não verifica conexões).">i</span></label>
                 <input type="number" id="adminLimiteConexoes" min="0" value="5"/>
-                <span class="hint">Adia se houver mais conexões ativas que este valor. 0 = desativado</span>
               </div>
               <div class="admin-field">
-                <label>Limite de CPU (%)</label>
+                <label>Limite de CPU (%) <span class="itip" title="No modo Inteligente, adia a manutenção se a CPU do servidor exceder este percentual. 0 = desativado (não verifica CPU).">i</span></label>
                 <input type="number" id="adminLimiteCpu" min="0" max="100" value="50"/>
-                <span class="hint">Adia se CPU do servidor exceder este %. 0 = desativado</span>
               </div>
               <div class="admin-field">
-                <label>Forçar execução após (horas)</label>
+                <label>Forçar execução após (horas) <span class="itip" title="Tempo máximo de espera no modo Inteligente. Após este número de horas sem encontrar janela livre, executa mesmo com servidor ocupado e envia alerta.">i</span></label>
                 <input type="number" id="adminMaxHorasAguardar" min="1" value="24"/>
-                <span class="hint">Executa mesmo com servidor ocupado após este tempo de espera</span>
               </div>
             </div>
 
@@ -687,14 +715,14 @@
             </div>
             <div id="adminDbccSection" class="admin-grid" style="opacity:.4;pointer-events:none;margin-bottom:16px;">
               <div class="admin-field">
-                <label>Dia do DBCC CHECKDB</label>
+                <label>Dia do DBCC CHECKDB <span class="itip" title="Dia da semana em que o DBCC CHECKDB será executado. Este comando verifica a integridade física e lógica de todos os objetos do banco. Pode ser demorado em bancos grandes — escolha um dia de baixo movimento.">i</span></label>
                 <select id="adminDiaSemanaDbcc">
                   <option>Segunda</option><option>Terça</option><option>Quarta</option>
                   <option>Quinta</option><option>Sexta</option><option>Sábado</option><option>Domingo</option>
                 </select>
               </div>
               <div class="admin-field">
-                <label>Hora do DBCC</label>
+                <label>Hora do DBCC <span class="itip" title="Horário de início do DBCC CHECKDB. Recomendado após o horário de expediente. Não pode coincidir com a hora do FULL — o sistema alerta sobre conflitos.">i</span></label>
                 <input type="time" id="adminHoraDbcc" value="23:00"/>
               </div>
             </div>
@@ -706,25 +734,23 @@
             </div>
             <div id="adminIndicesSection" class="admin-grid" style="opacity:.4;pointer-events:none;">
               <div class="admin-field">
-                <label>Dia da Reorganização de Índices</label>
+                <label>Dia da Reorganização de Índices <span class="itip" title="Dia da semana em que a reorganização de índices será executada. Índices fragmentados reduzem a performance das consultas. Recomendado em dia diferente do DBCC.">i</span></label>
                 <select id="adminDiaSemanaIndices">
                   <option>Segunda</option><option>Terça</option><option>Quarta</option>
                   <option>Quinta</option><option>Sexta</option><option selected>Sábado</option><option>Domingo</option>
                 </select>
               </div>
               <div class="admin-field">
-                <label>Hora dos Índices</label>
+                <label>Hora dos Índices <span class="itip" title="Horário de início da reorganização de índices. Não pode coincidir com a hora do FULL nem do DBCC — o sistema alerta sobre conflitos.">i</span></label>
                 <input type="time" id="adminHoraIndices" value="02:00"/>
               </div>
               <div class="admin-field">
-                <label>Fragmentação mínima para agir (%)</label>
+                <label>Fragmentação mínima para agir (%) <span class="itip" title="Percentual mínimo de fragmentação para o motor agir. Abaixo disto o índice é ignorado. Padrão: 20%. Valor muito baixo gera mais trabalho sem ganho relevante de performance.">i</span></label>
                 <input type="number" id="adminThresholdFragmentacao" min="1" max="99" value="20"/>
-                <span class="hint">Abaixo deste valor o índice é ignorado</span>
               </div>
               <div class="admin-field">
-                <label>Fragmentação mínima para REBUILD (%)</label>
+                <label>Fragmentação mínima para REBUILD (%) <span class="itip" title="Acima deste percentual usa REBUILD em vez de REORGANIZE. REBUILD reconstrói o índice do zero (mais eficiente mas bloqueia a tabela no Express/Standard). Padrão: 40%.">i</span></label>
                 <input type="number" id="adminThresholdRebuild" min="2" max="99" value="40"/>
-                <span class="hint">Acima deste valor usa REBUILD em vez de REORGANIZE</span>
               </div>
             </div>
           </div>
@@ -733,39 +759,32 @@
           <div id="adminTab-thresholds" class="admin-tab-content">
             <div class="admin-grid">
               <div class="admin-field">
-                <label>Alerta FULL+LOG — Tamanho (GB)</label>
+                <label>Alerta FULL+LOG — Tamanho (GB) <span class="itip" title="Quando o banco ultrapassar este tamanho (dados), o motor envia alerta recomendando migração para estratégia FULL+LOG (backup de log de transação). 0 = desativado. O motor NUNCA muda automaticamente — apenas alerta.">i</span></label>
                 <input type="number" id="adminThresholdSimpleGB" min="0" value="30"/>
-                <span class="hint">Banco acima disto recebe alerta para mudar para FULL+LOG. 0 = desativado</span>
               </div>
               <div class="admin-field">
-                <label>Alerta FULL+LOG — Escrita (%)</label>
+                <label>Alerta FULL+LOG — Escrita (%) <span class="itip" title="Quando mais de X% das páginas do banco foram modificadas desde o último FULL, o motor alerta que o diferencial está grande e um LOG seria mais eficiente. 0 = desativado.">i</span></label>
                 <input type="number" id="adminThresholdModificadoPercent" min="0" max="100" value="60"/>
-                <span class="hint">% de páginas modificadas que dispara alerta. 0 = desativado</span>
               </div>
               <div class="admin-field">
-                <label>Shrink do Log — Limite (% dos dados)</label>
+                <label>Shrink do Log — Limite (% dos dados) <span class="itip" title="No modo SIMPLE, se o arquivo de LOG exceder X% do tamanho dos dados, o motor executa CHECKPOINT + SHRINKFILE no dia do FULL. Ex: 30 = shrink se log > 30% dos dados. 0 = desativado.">i</span></label>
                 <input type="number" id="adminThresholdLogPercent" min="0" value="30"/>
-                <span class="hint">Shrink se Log > X% dos dados (ex: 30 = shrink se log > 30% dos dados). 0 = desativado</span>
               </div>
               <div class="admin-field">
-                <label>Reserva de Memória SQL Server (%)</label>
+                <label>Reserva de Memória SQL Server (%) <span class="itip" title="Define o 'max server memory' do SQL Server como X% da RAM total do servidor. Ex: 50% em um servidor com 16 GB = 8 GB para o SQL. 0 = desativado (não ajusta memória).">i</span></label>
                 <input type="number" id="adminReservaMemoriaPercent" min="0" max="95" value="50"/>
-                <span class="hint">max server memory = RAM × (este %). 0 = desativado</span>
               </div>
               <div class="admin-field">
-                <label>Alerta Espaço Livre (GB)</label>
+                <label>Alerta Espaço Livre (GB) <span class="itip" title="Envia alerta quando o espaço livre no disco da pasta base cair abaixo deste valor. Preventivo — o backup ainda é executado. Use EspacoMínimo para abortar. 0 = desativado.">i</span></label>
                 <input type="number" id="adminAlertaEspacoLivreGB" min="0" value="20"/>
-                <span class="hint">Alerta quando disco da PastaBase cair abaixo disto. 0 = desativado</span>
               </div>
               <div class="admin-field">
-                <label>Alerta LOGs do Ciclo (GB)</label>
+                <label>Alerta LOGs do Ciclo (GB) <span class="itip" title="No modo FULL+LOG, os LOGs de transação crescem até o próximo FULL. Se o total acumulado ultrapassar este valor, o motor envia alerta. 0 = desativado.">i</span></label>
                 <input type="number" id="adminAlertaLogsCicloGB" min="0" value="10"/>
-                <span class="hint">Alerta quando LOGs acumulados no ciclo ultrapassarem isto. 0 = desativado</span>
               </div>
               <div class="admin-field">
-                <label>Espaço Mínimo para Backup (GB)</label>
+                <label>Espaço Mínimo para Backup (GB) <span class="itip" title="Aborta o backup antes de iniciar se o disco livre for menor que este valor. Evita corrupção por disco cheio durante a gravação. 0 = desativado (não verifica).">i</span></label>
                 <input type="number" id="adminEspacoMinimoGB" min="0" value="5"/>
-                <span class="hint">Aborta backup se disco livre for menor que isto</span>
               </div>
             </div>
           </div>
@@ -774,14 +793,16 @@
           <div id="adminTab-retencao" class="admin-tab-content">
             <div class="admin-grid">
               <div class="admin-field">
-                <label>Retenção de ZIPs (dias)</label>
+                <label>Ciclos normais a guardar (zip\) <span class="itip" title="Quantidade de ZIPs de ciclos normais a manter na pasta zip\. Cada ZIP representa um ciclo completo (FULL + incrementais). Os mais antigos são removidos automaticamente. ZIPs de quebra NÃO contam neste limite — ficam em pasta separada. Ex: 5 ciclos com FULL semanal = ~35 dias de cobertura.">i</span></label>
                 <input type="number" id="adminMaxDiasZip" min="1" value="5"/>
-                <span class="hint">ZIPs de ciclos mais antigos que isto são apagados</span>
               </div>
               <div class="admin-field">
-                <label>Busca de Ciclo Anterior (máx. dias)</label>
+                <label>Quebras de ciclo a guardar (zip\quebras\) <span class="itip" title="Quantidade de ZIPs de quebra de ciclo a manter na pasta zip\quebras\. Uma quebra ocorre quando o SQL Server detecta um FULL externo (feito via SSMS ou outro sistema). O ciclo atual é compactado aqui antes de reiniciar. Separado dos ciclos normais para não disputar slots de retenção.">i</span></label>
+                <input type="number" id="adminMaxQuebrasZip" min="1" value="5"/>
+              </div>
+              <div class="admin-field">
+                <label>Busca de Ciclo Anterior (máx. ciclos) <span class="itip" title="Quantos ciclos anteriores o motor deve procurar ao tentar compactar o dia anterior ou na detecção de quebra. Se o ciclo anterior estiver além deste limite, não é processado.">i</span></label>
                 <input type="number" id="adminMaxDiasAnteriores" min="1" value="10"/>
-                <span class="hint">Janela para localizar o ciclo anterior e compactá-lo</span>
               </div>
             </div>
             <div class="admin-sep"></div>
@@ -817,6 +838,22 @@
               <button class="btn-del"  onclick="removerAppConfig()">🗑 Remover App Config</button>
             </div>
             <div id="adminAppMsg" class="admin-msg" style="margin-top:8px"></div>
+          </div>
+
+          <!-- ABA: Acessos Remotos -->
+          <div id="adminTab-acessos" class="admin-tab-content">
+            <div class="admin-acesso-labels">
+              <span class="lbl-nome">Tipo</span>
+              <span class="lbl-id">ID do Acesso</span>
+              <span class="lbl-maq">Máquina</span>
+              <span style="width:38px"></span>
+            </div>
+            <div id="adminAcessosList" style="display:flex;flex-direction:column;gap:6px;"></div>
+            <button class="btn-add-acesso" onclick="addAdminAcesso()">+ Adicionar Acesso</button>
+            <p style="font-size:10px;color:var(--muted);line-height:1.6;margin-top:14px">
+              ℹ️ Exibidos no card do cliente (até 2). Salvos <b>apenas no monitor</b> — não sincronizados para o cliente.<br>
+              Clique no ID exibido no card para copiá-lo rapidamente.
+            </p>
           </div>
 
           <!-- Ações -->
@@ -983,6 +1020,7 @@ let todosResumo    = [];
 let todosHistorico = [];
 let clienteAtual   = null;
 let cardSelecionado = null;
+let configsMap = new Map(); // "cnpjNorm/banco" → parsed config (acessosRemotos etc)
 
 function onCardClick(el, event) {
   if (event) event.stopPropagation();
@@ -1221,6 +1259,17 @@ function renderCards(rows) {
       </div>
       <div class="card-cnpj" title="Clique para copiar" onclick="copiarCnpj(event,'${n._doc}')">${n._doc} <span class="cnpj-copy-icon">⎘</span></div>
       <div class="card-banco-compact">🗄 ${n._banco} ${tempoTag}${n._versaoMotor ? `<span style="margin-left:6px;font-size:8.5px;font-family:monospace;color:var(--text);opacity:0.85">v${n._versaoMotor}</span>` : ''}</div>
+      ${(() => {
+        const cfg = configsMap.get((n._key||'') + '/' + (n._banco||''));
+        const acessos = (cfg?.acessosRemotos ?? []).filter(a => a.id).slice(0, 2);
+        if (!acessos.length) return '';
+        return '<div class="card-acessos">' + acessos.map(a => {
+          const nome = escHtml(a.nome || '');
+          const id   = escHtml(a.id   || '');
+          const maq  = a.maquina ? ' <span style="opacity:.45">— ' + escHtml(a.maquina) + '</span>' : '';
+          return `<span class="card-acesso" onclick="copiarAcesso(event,${JSON.stringify(a.id||'')})" title="Clique para copiar ID">🖥 <span style="color:var(--accent);font-weight:600">${nome}</span>${maq} <span class="acesso-id">${id}</span> <span class="acesso-copy-icon">⎘</span></span>`;
+        }).join('') + '</div>';
+      })()}
       <div class="expand-hint">▸ expandir</div>
       <div class="card-body">
       ${anomDetailHtml}
@@ -1693,12 +1742,69 @@ async function carregarTudo() {
   await carregarBancos();
   await carregarGrafico();
   await carregarHistorico();
+  await carregarConfigsAll();
   carregarResumo();
 }
 
 carregarTudo();
 setInterval(carregarTudo, 120_000);
 setInterval(() => { if (todosResumo.length) aplicarFiltroCliente(); }, 60_000);
+
+// ── Escaping HTML (usado em templates de card) ──────────────────
+function escHtml(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ── Configs remotos (acessos nos cards) ─────────────────────────
+async function carregarConfigsAll() {
+  try {
+    const resp = await fetch('/api/config/all');
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const newMap = new Map();
+    for (const row of (Array.isArray(data) ? data : [])) {
+      try {
+        const cfg = typeof row.configJson === 'string'
+          ? JSON.parse(row.configJson)
+          : (row.configJson || {});
+        newMap.set((row.cnpjNorm || '') + '/' + (row.banco || ''), cfg);
+      } catch {}
+    }
+    configsMap = newMap;
+  } catch(e) { console.error('Configs all:', e); }
+}
+
+function copiarAcesso(event, id) {
+  event.stopPropagation();
+  if (!id) return;
+  const el   = event.currentTarget;
+  const icon = el.querySelector('.acesso-copy-icon');
+  navigator.clipboard.writeText(id).catch(() => {
+    const t = document.createElement('textarea'); t.value = id;
+    t.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(t);
+    t.select(); document.execCommand('copy'); document.body.removeChild(t);
+  });
+  if (icon) {
+    icon.textContent = '✓'; icon.classList.add('acesso-copied');
+    setTimeout(() => { icon.textContent = '⎘'; icon.classList.remove('acesso-copied'); }, 1500);
+  }
+}
+
+function addAdminAcesso(nome, id, maquina) {
+  const list = document.getElementById('adminAcessosList');
+  const row  = document.createElement('div');
+  row.className = 'admin-acesso-row';
+  row.innerHTML =
+    `<input type="text" class="ac-nome" placeholder="Tipo (AnyDesk, TeamViewer...)" value="${escHtml(nome||'')}"/>` +
+    `<input type="text" class="ac-id"   placeholder="ID do acesso" value="${escHtml(id||'')}"/>` +
+    `<input type="text" class="ac-maq"  placeholder="Máquina" value="${escHtml(maquina||'')}"/>` +
+    `<button class="ac-remove" onclick="removeAdminAcesso(this)" title="Remover">✕</button>`;
+  list.appendChild(row);
+}
+
+function removeAdminAcesso(btn) {
+  btn.closest('.admin-acesso-row').remove();
+}
 
 // ════════════════════════════════════════════════════════════════
 // ADMIN PANEL — Por cliente (CNPJ) + banco
@@ -1941,7 +2047,14 @@ function preencherFormAdmin(cfg) {
   document.getElementById('adminAlertaLogsCicloGB').value          = v.alertaLogsCicloGB     ?? 10;
   document.getElementById('adminEspacoMinimoGB').value             = v.espacoMinimoGB         ?? 5;
   document.getElementById('adminMaxDiasZip').value                 = v.maxDiasZip             ?? 5;
+  document.getElementById('adminMaxQuebrasZip').value              = v.maxQuebrasZip          ?? 5;
   document.getElementById('adminMaxDiasAnteriores').value          = v.maxDiasAnteriores      ?? 10;
+  // Acessos remotos
+  const acessosList = document.getElementById('adminAcessosList');
+  if (acessosList) {
+    acessosList.innerHTML = '';
+    (v.acessosRemotos ?? []).forEach(a => addAdminAcesso(a.nome, a.id, a.maquina));
+  }
 }
 
 function coletarFormAdmin() {
@@ -1973,7 +2086,13 @@ function coletarFormAdmin() {
     alertaLogsCicloGB:        parseInt(document.getElementById('adminAlertaLogsCicloGB').value)        || 0,
     espacoMinimoGB:           parseInt(document.getElementById('adminEspacoMinimoGB').value)           || 0,
     maxDiasZip:               parseInt(document.getElementById('adminMaxDiasZip').value)               || 5,
+    maxQuebrasZip:            parseInt(document.getElementById('adminMaxQuebrasZip').value)            || 5,
     maxDiasAnteriores:        parseInt(document.getElementById('adminMaxDiasAnteriores').value)        || 10,
+    acessosRemotos: Array.from(document.querySelectorAll('#adminAcessosList .admin-acesso-row')).map(row => ({
+      nome:    (row.querySelector('.ac-nome')?.value || '').trim(),
+      id:      (row.querySelector('.ac-id')?.value   || '').trim(),
+      maquina: (row.querySelector('.ac-maq')?.value  || '').trim(),
+    })).filter(a => a.nome || a.id),
   };
 }
 
@@ -2069,6 +2188,9 @@ async function salvarConfigAdmin() {
     document.getElementById('adminStatusBadge').textContent = '✓ Config remota ativa';
     document.getElementById('adminStatusBadge').className   = 'admin-status ativa';
     mostrarAdminMsg('✅ Config salva! Será aplicada na próxima execução do motor.', 'ok');
+    // Atualiza configsMap e re-renderiza cards (para acessos aparecerem imediatamente)
+    configsMap.set((cnpjNorm || '') + '/' + (_adminBanco || ''), coletarFormAdmin());
+    if (todosResumo.length) aplicarFiltroCliente();
     // Atualiza badge na lista de clientes
     if (_adminCliente) _adminCliente.temConfig = true;
     filtrarClientesAdmin();
@@ -2087,6 +2209,8 @@ async function limparConfigAdmin() {
     document.getElementById('adminStatusBadge').className   = 'admin-status local';
     preencherFormAdmin(null);
     mostrarAdminMsg('🗑 Config removida. Motor voltará a usar appsettings.json.', 'ok');
+    configsMap.delete((cnpjNorm || '') + '/' + (_adminBanco || ''));
+    if (todosResumo.length) aplicarFiltroCliente();
     await carregarClientesAdmin();
   } catch(e) { mostrarAdminMsg('Erro: ' + e.message, 'err'); }
 }

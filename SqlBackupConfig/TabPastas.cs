@@ -2,11 +2,19 @@ namespace SqlBackupConfig
 {
     public class TabPastas : UserControl
     {
-        private TextBox       txtPastaBase    = new();
+        private TextBox       txtPastaBase       = new();
         private NumericUpDown numMaxDiasZip      = new();
+        private NumericUpDown numMaxQuebrasZip   = new();
         private NumericUpDown numMaxDiasRecente  = new();
-        private NumericUpDown numMaxDiasBusca = new();
-        private NumericUpDown numMaxCopias    = new();
+        private NumericUpDown numMaxDiasBusca    = new();
+        private NumericUpDown numMaxCopias       = new();
+
+        private static readonly ToolTip _tip = new()
+        {
+            AutoPopDelay = 10000,
+            InitialDelay = 300,
+            ReshowDelay  = 200,
+        };
 
         public TabPastas()
         {
@@ -72,39 +80,65 @@ namespace SqlBackupConfig
                     txtPastaBase.Text = dlg.SelectedPath;
             };
 
-            layout.Controls.Add(RotuloLinha("Pasta Base:"), 0, 1);
+            layout.Controls.Add(RotuloLinha("Pasta Base:", "Raiz onde todos os arquivos de backup serão gravados.\n" +
+                "Subpastas criadas automaticamente:\n" +
+                "  ciclo_DDMMYYYY\\  → arquivos ativos do ciclo\n" +
+                "  zip\\             → ciclos normais compactados\n" +
+                "  zip\\quebras\\     → ciclos com quebra de rotina\n" +
+                "  backup_salvo\\    → cópias de segurança\n" +
+                "  logs\\            → histórico de execuções"), 0, 1);
             layout.Controls.Add(txtPastaBase, 1, 1);
             layout.Controls.Add(btnBrowse,    2, 1);
 
-            // ── Dica de subpastas ────────────────────────────────────
-            var dica = new Label
-            {
-                Text      = "ℹ  Subpastas zip\\ e backup_salvo\\ são criadas automaticamente dentro da pasta base.\n" +
-                            "    Os ciclos ficam em pastas ciclo_DDMMYYYY\\ enquanto estão ativos.",
-                ForeColor = Color.Gray,
-                Font      = new Font("Segoe UI", 8f, FontStyle.Italic),
-                AutoSize  = true,
-                Margin    = new Padding(0, 0, 0, 16),
-            };
-            layout.Controls.Add(dica, 0, 2);
-            layout.SetColumnSpan(dica, 3);
-
             // ── Separador Retenção ───────────────────────────────────
             var sepRetencao = Separador("Retenção");
-            layout.Controls.Add(sepRetencao, 0, 3);
+            layout.Controls.Add(sepRetencao, 0, 2);
             layout.SetColumnSpan(sepRetencao, 3);
 
             // ── Numéricos de retenção ────────────────────────────────
-            numMaxDiasZip      = Numerico(5,  "Quantidade de ciclos de backup (ZIPs) a manter");
-            numMaxDiasRecente  = Numerico(7,  "Backups do msdb mais antigos que isso são ignorados");
-            numMaxDiasBusca = Numerico(10, "Quantos dias atrás buscar ZIPs em caso de corrupção");
-            numMaxCopias    = Numerico(2,  "Quantos ZIPs copiar para pasta de segurança");
+            numMaxDiasZip    = Numerico(5);
+            numMaxQuebrasZip = Numerico(5);
+            numMaxDiasRecente  = Numerico(7);
+            numMaxDiasBusca  = Numerico(10);
+            numMaxCopias     = Numerico(2);
             numMaxCopias.Name = "MaxCopias";
 
-            AdicionarNumerico(layout, 4, "Ciclos (ZIPs) a guardar:",    numMaxDiasZip,   "Mantém os N ciclos mais recentes. ZIPs além desse limite são apagados.");
-            AdicionarNumerico(layout, 5, "Dias recentes (msdb):",        numMaxDiasRecente, "Backups no msdb mais antigos que isso não quebram a rotina");
-            AdicionarNumerico(layout, 6, "Dias de busca (corrupção):",  numMaxDiasBusca, "Quantos ciclos anteriores buscar em caso de corrupção");
-            AdicionarNumerico(layout, 7, "Cópias salvas (corrupção):",  numMaxCopias,    "Quantos ZIPs copiar para a pasta backup_salvo\\");
+            AdicionarNumerico(layout, 3, "Ciclos normais (zip\\):",
+                numMaxDiasZip,
+                "Quantidade de ZIPs de ciclos normais a manter na pasta zip\\.\n\n" +
+                "Cada ZIP representa um ciclo completo (FULL + incrementais).\n" +
+                "ZIPs mais antigos que esse limite são removidos automaticamente.\n\n" +
+                "Exemplo: 5 ciclos com FULL semanal = ~35 dias de cobertura.\n" +
+                "ZIPs de quebra de ciclo NÃO contam neste limite.");
+
+            AdicionarNumerico(layout, 4, "Ciclos com quebra (zip\\quebras\\):",
+                numMaxQuebrasZip,
+                "Quantidade de ZIPs de quebra de ciclo a manter na pasta zip\\quebras\\.\n\n" +
+                "Uma quebra ocorre quando o SQL Server detecta um FULL externo\n" +
+                "(feito manualmente via SSMS ou outro sistema). O ciclo atual é\n" +
+                "compactado e salvo aqui antes de reiniciar com o novo FULL como base.\n\n" +
+                "Esses ZIPs são separados dos ciclos normais para não disputar\n" +
+                "os slots de retenção com os backups regulares.");
+
+            AdicionarNumerico(layout, 5, "Dias recentes (msdb):",
+                numMaxDiasRecente,
+                "Backups registrados no msdb mais antigos que este número de dias\n" +
+                "são ignorados nas comparações do motor.\n\n" +
+                "Evita que backups históricos muito antigos interfiram na detecção\n" +
+                "de quebra de ciclo ou na escolha de estratégia.");
+
+            AdicionarNumerico(layout, 6, "Dias de busca (corrupção):",
+                numMaxDiasBusca,
+                "Quantos ciclos anteriores o motor deve procurar em caso de\n" +
+                "corrupção ou ciclo vazio sem FULL local.\n\n" +
+                "Se existir um FULL no msdb dentro desse intervalo, o motor gera\n" +
+                "um diferencial transitório em vez de um novo FULL completo.");
+
+            AdicionarNumerico(layout, 7, "Cópias salvas (corrupção):",
+                numMaxCopias,
+                "Quantos ZIPs são copiados para a pasta backup_salvo\\ quando\n" +
+                "o motor detecta corrupção ou quebra de cadeia LSN.\n\n" +
+                "Essas cópias servem como seguro extra antes de reiniciar o ciclo.");
 
             Controls.Add(layout);
         }
@@ -112,20 +146,22 @@ namespace SqlBackupConfig
         // ── Carregar / Salvar ────────────────────────────────────────
         public void Carregar(BackupSection cfg)
         {
-            txtPastaBase.Text     = cfg.PastaBase;
+            txtPastaBase.Text        = cfg.PastaBase;
             numMaxDiasZip.Value      = Math.Clamp(cfg.MaxDiasZip,      1, 365);
+            numMaxQuebrasZip.Value   = Math.Clamp(cfg.MaxQuebrasZip,   1, 365);
             numMaxDiasRecente.Value  = Math.Clamp(cfg.MaxDiasRecente,  1, 365);
-            numMaxDiasBusca.Value = Math.Clamp(cfg.MaxDiasBusca,  1, 365);
-            numMaxCopias.Value    = Math.Clamp(cfg.MaxCopias,     1, 20);
+            numMaxDiasBusca.Value    = Math.Clamp(cfg.MaxDiasBusca,    1, 365);
+            numMaxCopias.Value       = Math.Clamp(cfg.MaxCopias,       1, 20);
         }
 
         public void Salvar(BackupSection cfg)
         {
-            cfg.PastaBase    = txtPastaBase.Text.Trim();
-            cfg.MaxDiasZip      = (int)numMaxDiasZip.Value;
-            cfg.MaxDiasRecente  = (int)numMaxDiasRecente.Value;
-            cfg.MaxDiasBusca = (int)numMaxDiasBusca.Value;
-            cfg.MaxCopias    = (int)numMaxCopias.Value;
+            cfg.PastaBase      = txtPastaBase.Text.Trim();
+            cfg.MaxDiasZip     = (int)numMaxDiasZip.Value;
+            cfg.MaxQuebrasZip  = (int)numMaxQuebrasZip.Value;
+            cfg.MaxDiasRecente = (int)numMaxDiasRecente.Value;
+            cfg.MaxDiasBusca   = (int)numMaxDiasBusca.Value;
+            cfg.MaxCopias      = (int)numMaxCopias.Value;
         }
 
         public bool Validar()
@@ -140,13 +176,19 @@ namespace SqlBackupConfig
         }
 
         // ── Helpers ──────────────────────────────────────────────────
-        private static Label RotuloLinha(string texto) => new()
+        private static Label RotuloLinha(string texto, string tooltip)
         {
-            Text     = texto,
-            AutoSize = true,
-            Anchor   = AnchorStyles.Left | AnchorStyles.Top,
-            Padding  = new Padding(0, 8, 0, 0),
-        };
+            var lbl = new Label
+            {
+                Text     = texto,
+                AutoSize = true,
+                Anchor   = AnchorStyles.Left | AnchorStyles.Top,
+                Padding  = new Padding(0, 8, 0, 0),
+            };
+            if (!string.IsNullOrEmpty(tooltip))
+                _tip.SetToolTip(lbl, tooltip);
+            return lbl;
+        }
 
         private static Panel Separador(string titulo)
         {
@@ -169,7 +211,7 @@ namespace SqlBackupConfig
             return p;
         }
 
-        private static NumericUpDown Numerico(int valor, string tooltip) => new()
+        private static NumericUpDown Numerico(int valor) => new()
         {
             Minimum = 1,
             Maximum = 365,
@@ -178,27 +220,43 @@ namespace SqlBackupConfig
             Margin  = new Padding(0, 4, 0, 4),
         };
 
-        private static void AdicionarNumerico(TableLayoutPanel t, int row, string label, NumericUpDown num, string dica)
+        private static void AdicionarNumerico(TableLayoutPanel t, int row, string label,
+            NumericUpDown num, string tooltip)
         {
-            t.Controls.Add(new Label
+            // Rótulo com ℹ que mostra tooltip
+            var paineLabel = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.LeftToRight,
+                AutoSize      = true,
+                Anchor        = AnchorStyles.Left | AnchorStyles.Top,
+                Padding       = new Padding(0, 4, 0, 0),
+            };
+            paineLabel.Controls.Add(new Label
             {
                 Text     = label,
                 AutoSize = true,
-                Anchor   = AnchorStyles.Left | AnchorStyles.Top,
-                Padding  = new Padding(0, 8, 0, 0),
-            }, 0, row);
-
-            var painel = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true };
-            painel.Controls.Add(num);
-            painel.Controls.Add(new Label
-            {
-                Text      = dica,
-                AutoSize  = true,
-                ForeColor = Color.Gray,
-                Font      = new Font("Segoe UI", 8f, FontStyle.Italic),
-                Margin    = new Padding(8, 8, 0, 0),
+                Padding  = new Padding(0, 4, 4, 0),
             });
 
+            var info = new Label
+            {
+                Text      = "ℹ",
+                AutoSize  = true,
+                ForeColor = Color.FromArgb(30, 100, 200),
+                Font      = new Font("Segoe UI", 9.5f),
+                Cursor    = Cursors.Help,
+                Padding   = new Padding(0, 2, 0, 0),
+            };
+            _tip.SetToolTip(info, tooltip);
+            paineLabel.Controls.Add(info);
+            t.Controls.Add(paineLabel, 0, row);
+
+            var painel = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.LeftToRight,
+                AutoSize      = true,
+            };
+            painel.Controls.Add(num);
             t.Controls.Add(painel, 1, row);
             t.SetColumnSpan(painel, 2);
         }

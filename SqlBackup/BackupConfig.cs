@@ -87,7 +87,8 @@ namespace SqlBackup
 
         // Retenção
         public int MaxDiasAnteriores { get; set; } = 10; // T-1..T-N busca ciclo anterior para compactar
-        public int MaxDiasZip        { get; set; } = 5;  // ZIPs mais antigos que isso são apagados
+        public int MaxDiasZip        { get; set; } = 5;  // ciclos normais (zip\) a manter
+        public int MaxQuebrasZip     { get; set; } = 5;  // ciclos quebrados (zip\quebras\) a manter
         public int MaxDiasBusca      { get; set; } = 10; // dias atrás para buscar em caso de corrupção
         public int MaxCopias         { get; set; } = 2;  // cópias salvas em caso de corrupção
 
@@ -150,9 +151,10 @@ namespace SqlBackup
         public int EspacoMinimoGB { get; set; } = 5;
 
         // ── Pastas derivadas ─────────────────────────────────────────
-        public string PastaZip     => Path.Combine(PastaBase, "zip");
-        public string PastaDestino => Path.Combine(PastaBase, "backup_salvo");
-        public string PastaLogs    => Path.Combine(PastaBase, "logs");
+        public string PastaZip        => Path.Combine(PastaBase, "zip");
+        public string PastaZipQuebras => Path.Combine(PastaBase, "zip", "quebras");
+        public string PastaDestino    => Path.Combine(PastaBase, "backup_salvo");
+        public string PastaLogs       => Path.Combine(PastaBase, "logs");
 
         // ── HoraCorte (obsoleto — mantido para não quebrar código existente) ──
         // A partir da v20 o BackupEngine usa CalcularDiaLogico() baseado

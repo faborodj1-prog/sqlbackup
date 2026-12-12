@@ -199,6 +199,9 @@ namespace SqlBackup
                 if (_cfg.MaxDiasZip > 0)
                     backup["MaxDiasZip"] = _cfg.MaxDiasZip;
 
+                if (_cfg.MaxQuebrasZip > 0)
+                    backup["MaxQuebrasZip"] = _cfg.MaxQuebrasZip;
+
                 if (_cfg.MaxDiasAnteriores > 0)
                     backup["MaxDiasAnteriores"] = _cfg.MaxDiasAnteriores;
 
@@ -302,6 +305,9 @@ namespace SqlBackup
             if (r.MaxDiasZip > 0)
                 _cfg.MaxDiasZip = r.MaxDiasZip;
 
+            if (r.MaxQuebrasZip > 0)
+                _cfg.MaxQuebrasZip = r.MaxQuebrasZip;
+
             if (r.MaxDiasAnteriores > 0)
                 _cfg.MaxDiasAnteriores = r.MaxDiasAnteriores;
         }
@@ -341,6 +347,7 @@ namespace SqlBackup
         public int           AlertaLogsCicloGB          { get; set; } = -1;
         public int           EspacoMinimoGB             { get; set; } = -1;
         public int           MaxDiasZip                 { get; set; }
+        public int           MaxQuebrasZip              { get; set; }
         public int           MaxDiasAnteriores          { get; set; }
         public DateTime      UpdatedAt                  { get; set; }
     }

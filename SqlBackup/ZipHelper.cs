@@ -61,7 +61,9 @@ namespace SqlBackup
         //
         // maxZips = valor de MaxDiasZip (parâmetro reaproveitado — mesma config)
         // ----------------------------------------------------------------
-        public static void LimparAntigos(string pastaZip, int maxZips)
+        // excluirQuebras: quando true, ignora arquivos com prefixo "quebra_" (compatibilidade
+        // com clientes que ainda têm quebras antigas na pasta zip\ principal).
+        public static void LimparAntigos(string pastaZip, int maxZips, bool excluirQuebras = false)
         {
             Logger.Sep();
             Logger.Info($"Limpeza de ZIPs: mantendo os {maxZips} ciclos mais recentes em: {pastaZip}");
@@ -79,17 +81,21 @@ namespace SqlBackup
             // converte para DateTime para comparação correta por data real do ciclo.
             static DateTime ExtrairDataZip(string path)
             {
-                var nome = Path.GetFileNameWithoutExtension(path); // ex: "22052026" ou "quebra_10052026"
+                var nome = Path.GetFileNameWithoutExtension(path); // ex: "22052026" ou "quebra_10052026_1321"
                 // Remove prefixo "quebra_" se existir
                 var dataPart = nome.StartsWith("quebra_", StringComparison.OrdinalIgnoreCase)
                     ? nome["quebra_".Length..]
                     : nome;
+                // Extrai apenas os primeiros 8 chars (ddMMyyyy), ignorando sufixo _HHMM de quebras
+                if (dataPart.Length > 8) dataPart = dataPart[..8];
                 return DateTime.TryParseExact(dataPart, "ddMMyyyy",
                     System.Globalization.CultureInfo.InvariantCulture,
                     System.Globalization.DateTimeStyles.None, out var d) ? d : DateTime.MinValue;
             }
 
             var todos = Directory.GetFiles(pastaZip, "*.zip")
+                                 .Where(f => !excluirQuebras ||
+                                             !Path.GetFileName(f).StartsWith("quebra_", StringComparison.OrdinalIgnoreCase))
                                  .OrderByDescending(ExtrairDataZip)
                                  .ToList();
 

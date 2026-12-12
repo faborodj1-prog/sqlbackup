@@ -152,8 +152,9 @@ namespace SqlBackup
                 _telegram?.EnviarOk(resumoIndices, "IndicesOk");
             }
 
-            // Limpa ZIPs antigos
-            ZipHelper.LimparAntigos(_cfg.PastaZip, _cfg.MaxDiasZip);
+            // Limpa ZIPs antigos — separado por pasta
+            ZipHelper.LimparAntigos(_cfg.PastaZip,        _cfg.MaxDiasZip,    excluirQuebras: true);
+            ZipHelper.LimparAntigos(_cfg.PastaZipQuebras, _cfg.MaxQuebrasZip);
 
             Logger.Sep();
             Logger.Ok("=== FIM DA ROTINA ===");
@@ -715,9 +716,11 @@ namespace SqlBackup
                 }
 
                 // Procura ZIPs de ciclos anteriores (ciclo compactado = FULL já ocorreu)
-                if (Directory.Exists(_cfg.PastaZip))
+                // Verifica zip\ (ciclos normais) e zip\quebras\ (ciclos quebrados)
+                foreach (var pastaZip in new[] { _cfg.PastaZip, _cfg.PastaZipQuebras })
                 {
-                    var zips = Directory.GetFiles(_cfg.PastaZip, "*.zip");
+                    if (!Directory.Exists(pastaZip)) continue;
+                    var zips = Directory.GetFiles(pastaZip, "*.zip");
                     if (zips.Length > 0)
                     {
                         Logger.Info($"[Bootstrap] ZIP de ciclo anterior encontrado: {Path.GetFileName(zips[0])}");
@@ -937,16 +940,19 @@ namespace SqlBackup
         }
 
         // ================================================================
-        // COMPACTAR PASTA DO CICLO → zip\DDMMYYYY.zip
+        // COMPACTAR PASTA DO CICLO
+        // Ciclos normais  → zip\DDMMYYYY.zip
+        // Ciclos quebrados → zip\quebras\quebra_DDMMYYYY.zip
         // ================================================================
         private void CompactarPastaDia(string pasta, string data, bool quebra = false)
         {
-            Directory.CreateDirectory(_cfg.PastaZip);
+            var pastaDestino = quebra ? _cfg.PastaZipQuebras : _cfg.PastaZip;
+            Directory.CreateDirectory(pastaDestino);
 
             var nomeZip = quebra ? $"quebra_{data}.zip" : $"{data}.zip";
-            var zipPath = Path.Combine(_cfg.PastaZip, nomeZip);
+            var zipPath = Path.Combine(pastaDestino, nomeZip);
 
-            Logger.Info($"Compactando ciclo_{data} → {nomeZip}");
+            Logger.Info($"Compactando ciclo_{data} → {(quebra ? "quebras\\" : "")}{nomeZip}");
             ZipHelper.CompactarPasta(pasta, zipPath);
             Logger.Ok($"Compactado: {nomeZip}");
 
