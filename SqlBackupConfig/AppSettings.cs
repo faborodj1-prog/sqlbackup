@@ -61,9 +61,13 @@ namespace SqlBackupConfig
         public string TelegramChatId { get; set; } = "";
 
         // Monitor de XMLs (NF-e / NFC-e)
-        public string XmlMonitorUrl            { get; set; } = "";
-        public string XmlMonitorApiKey         { get; set; } = "";
-        public int    XmlSyncIntervalMinutos   { get; set; } = 15;
+        public string XmlMonitorUrl             { get; set; } = "";
+        public string XmlMonitorApiKey          { get; set; } = "";
+        public bool   XmlSyncAtivo              { get; set; } = false;
+        public int    XmlSyncIntervalMinutos    { get; set; } = 15;
+        public string XmlSyncDataInicio         { get; set; } = "";   // "yyyy-MM-dd"; vazio = últimos 3 meses
+        public int    XmlSyncLimitePorRodada    { get; set; } = 500;
+        public int    XmlSyncRetencaoDias       { get; set; } = 15;
 
         // Monitor remoto legado (mantido para compatibilidade de configs antigas)
         public bool   MonitorAtivo   { get; set; } = false;

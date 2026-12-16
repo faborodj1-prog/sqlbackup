@@ -17,9 +17,13 @@ namespace SqlBackupConfig
         private Label    lblResultadoApi = new();
 
         // ── Monitor de XMLs ───────────────────────────────────────────
-        private TextBox  txtXmlUrl      = new();
-        private TextBox  txtXmlApiKey   = new();
+        private CheckBox      chkXmlAtivo    = new();
+        private TextBox       txtXmlUrl      = new();
+        private TextBox       txtXmlApiKey   = new();
         private NumericUpDown numXmlInterval = new();
+        private TextBox       txtXmlDataInicio = new();
+        private NumericUpDown numXmlLimite   = new();
+        private NumericUpDown numXmlRetencao = new();
 
         public TabMonitor()
         {
@@ -196,8 +200,17 @@ namespace SqlBackupConfig
             layout.Controls.Add(Titulo("Monitor de XMLs (NF-e / NFC-e)"));
             layout.Controls.Add(Dica(
                 "Sincroniza automaticamente os XMLs de NF-e e NFC-e com o painel do contador.\n" +
-                "O servico envia os XMLs autorizados e cancelados dos ultimos 3 meses.\n" +
+                "Os XMLs sao armazenados localmente (SQLite) e enviados ao monitor em background.\n" +
                 "Contadores acessam o painel com login proprio para baixar os XMLs."));
+
+            chkXmlAtivo = new CheckBox
+            {
+                Text    = "Ativar sincronizacao de XMLs",
+                AutoSize = true,
+                Font    = new Font("Segoe UI", 9f),
+                Margin  = new Padding(0, 8, 0, 4),
+            };
+            layout.Controls.Add(chkXmlAtivo);
 
             layout.Controls.Add(Separador());
             layout.Controls.Add(Lbl("URL do Monitor de XMLs (ex: https://sqlxmlmonitor.onrender.com)"));
@@ -231,6 +244,37 @@ namespace SqlBackupConfig
                 Font     = new Font("Segoe UI", 9f),
             };
             layout.Controls.Add(numXmlInterval);
+
+            layout.Controls.Add(Lbl("Data de inicio da importacao (yyyy-MM-dd; vazio = ultimos 3 meses)"));
+            txtXmlDataInicio = Txt("", 120);
+            layout.Controls.Add(txtXmlDataInicio);
+
+            layout.Controls.Add(Lbl("Limite de XMLs por rodada"));
+            layout.Controls.Add(Dica("Maximo de XMLs capturados/enviados por execucao. Recomendado: 500."));
+            numXmlLimite = new NumericUpDown
+            {
+                Minimum  = 10,
+                Maximum  = 10000,
+                Value    = 500,
+                Width    = 100,
+                Increment = 100,
+                Margin   = new Padding(0, 2, 0, 6),
+                Font     = new Font("Segoe UI", 9f),
+            };
+            layout.Controls.Add(numXmlLimite);
+
+            layout.Controls.Add(Lbl("Retencao no monitor (dias)"));
+            layout.Controls.Add(Dica("Dias que os XMLs ficam disponiveis no monitor antes de serem excluidos automaticamente."));
+            numXmlRetencao = new NumericUpDown
+            {
+                Minimum  = 1,
+                Maximum  = 365,
+                Value    = 15,
+                Width    = 80,
+                Margin   = new Padding(0, 2, 0, 6),
+                Font     = new Font("Segoe UI", 9f),
+            };
+            layout.Controls.Add(numXmlRetencao);
 
             scroll.Controls.Add(layout);
             Controls.Add(scroll);
@@ -361,9 +405,13 @@ namespace SqlBackupConfig
                                   : cfg.MonitorUrl;
             txtApiKey.Text      = monitorVirgin ? "backup@2026!" : cfg.MonitorApiKey;
 
+            chkXmlAtivo.Checked  = cfg.XmlSyncAtivo;
             txtXmlUrl.Text       = cfg.XmlMonitorUrl;
             txtXmlApiKey.Text    = cfg.XmlMonitorApiKey;
             numXmlInterval.Value = cfg.XmlSyncIntervalMinutos > 0 ? cfg.XmlSyncIntervalMinutos : 15;
+            txtXmlDataInicio.Text = cfg.XmlSyncDataInicio;
+            numXmlLimite.Value   = cfg.XmlSyncLimitePorRodada > 0 ? cfg.XmlSyncLimitePorRodada : 500;
+            numXmlRetencao.Value = cfg.XmlSyncRetencaoDias > 0 ? cfg.XmlSyncRetencaoDias : 15;
         }
 
         public void Salvar(BackupSection cfg)
@@ -376,9 +424,13 @@ namespace SqlBackupConfig
             cfg.MonitorUrl     = txtMonitorUrl.Text.Trim();
             cfg.MonitorApiKey  = txtApiKey.Text.Trim();
 
+            cfg.XmlSyncAtivo             = chkXmlAtivo.Checked;
             cfg.XmlMonitorUrl            = txtXmlUrl.Text.Trim();
             cfg.XmlMonitorApiKey         = txtXmlApiKey.Text.Trim();
             cfg.XmlSyncIntervalMinutos   = (int)numXmlInterval.Value;
+            cfg.XmlSyncDataInicio        = txtXmlDataInicio.Text.Trim();
+            cfg.XmlSyncLimitePorRodada   = (int)numXmlLimite.Value;
+            cfg.XmlSyncRetencaoDias      = (int)numXmlRetencao.Value;
         }
 
         // ── UI helpers ────────────────────────────────────────────────
