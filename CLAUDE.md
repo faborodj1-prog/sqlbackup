@@ -2,7 +2,7 @@
 
 > Referência completa da arquitetura, lógica de negócio e arquivos críticos.
 > Use este documento para retomar qualquer sessão de trabalho sem precisar reler o código.
-> **Atualizado em: 2026-12-02 (v4 — SqlVersionProfile, VersaoMotor, auto-update via GitHub Releases)**
+> **Atualizado em: 2026-12-16 (v5 — SqlXmlColetor, auto-update SqlXmlColetor via /api/versao-coletor)**
 
 ---
 
@@ -47,12 +47,50 @@ Só executar o processo de release após confirmação explícita do usuário.
    - Copiar para `sqlbackup-monitor-clone\...`
    - `git add` + `git commit` + `git push origin main`
 
-### Auto-update nos clientes
+### Auto-update nos clientes SqlBackup
 
 O `SqlBackupWorker.exe` verifica `GET {MonitorUrl}/api/versao` **uma vez por dia**.
 Se a versão remota (`VERSAO_ATUAL`) for diferente da local (`version.txt`), baixa o ZIP de `UPDATE_URL`,
 extrai em `update\` e executa `updater.ps1` que para o serviço, copia os arquivos e reinicia.
 Arquivos preservados (nunca sobrescritos): `appsettings.json`, `sqlbackup_controle.db`, `update.log`.
+
+---
+
+## 0b. REGRA: Release do SqlXmlColetor
+
+**Mesmo mecanismo do SqlBackup.** Ao publicar nova versão do SqlXmlColetor, perguntar ao usuário antes de executar.
+
+### Processo de release SqlXmlColetor:
+
+1. **Bump de versão**:
+   - `SqlXmlColetor\SqlXmlColetor.csproj` → `<Version>X.X.X.X</Version>`
+   - `SqlXmlColetor\version.txt` → `X.X.X.X`
+
+2. **Publish**:
+   ```
+   dotnet publish SqlXmlColetor\SqlXmlColetor.csproj -c Release -r win-x86 --self-contained true -o dist\xmlcoletor
+   ```
+
+3. **Criar ZIP** `dist\sqlxmlcoletor-X.X.X.X.zip` com apenas:
+   `SqlXmlColetor.exe`, `updater.ps1`, `version.txt`
+
+4. **GitHub Release** no repo `faborodj1-prog/xmlmonitor`:
+   ```
+   cd SqlXmlMonitor
+   gh release create vX.X.X.X ..\dist\sqlxmlcoletor-X.X.X.X.zip#sqlxmlcoletor-X.X.X.X.zip --title "SqlXmlColetor vX.X.X.X" --notes "..."
+   ```
+
+5. **Variáveis de ambiente no Render** (SqlXmlMonitor) — atualizar manualmente:
+   - `VERSAO_COLETOR_ATUAL` = `X.X.X.X`
+   - `UPDATE_COLETOR_URL`   = `https://github.com/faborodj1-prog/xmlmonitor/releases/download/vX.X.X.X/sqlxmlcoletor-X.X.X.X.zip`
+
+### Auto-update do SqlXmlColetor
+
+O `SqlXmlColetor.exe` verifica `GET {MonitorUrl}/api/versao-coletor` **uma vez por dia**.
+Endpoint no SqlXmlMonitor (repo `faborodj1-prog/xmlmonitor`). Env vars: `VERSAO_COLETOR_ATUAL` e `UPDATE_COLETOR_URL`.
+Se versão remota != `version.txt` local, baixa ZIP, extrai em `update\`, executa `updater.ps1`.
+O `updater.ps1` encerra o processo WinForms, copia os arquivos e reinicia o exe.
+Banco local (`%AppData%\SqlXmlColetor\xmlcoletor.db`) fica em pasta separada — nunca afetado pelo update.
 
 ---
 
