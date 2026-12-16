@@ -182,9 +182,13 @@ namespace SqlBackup
         public string TelegramChatId  { get; set; } = "";   // chat_id do destinatário
 
         // Monitor de XMLs (NF-e / NFC-e)
-        public string XmlMonitorUrl            { get; set; } = "";
-        public string XmlMonitorApiKey         { get; set; } = "";
-        public int    XmlSyncIntervalMinutos   { get; set; } = 15;
+        public string XmlMonitorUrl             { get; set; } = "";
+        public string XmlMonitorApiKey          { get; set; } = "";
+        public bool   XmlSyncAtivo              { get; set; } = false;
+        public int    XmlSyncIntervalMinutos    { get; set; } = 15;
+        public string XmlSyncDataInicio         { get; set; } = "";   // "yyyy-MM-dd"; vazio = últimos 3 meses
+        public int    XmlSyncLimitePorRodada    { get; set; } = 500;  // máx XMLs capturados/enviados por rodada
+        public int    XmlSyncRetencaoDias       { get; set; } = 15;   // dias que XMLs ficam no monitor
 
         // ── Compatibilidade: Monitor remoto antigo (mantido para não quebrar configs antigas) ──
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]

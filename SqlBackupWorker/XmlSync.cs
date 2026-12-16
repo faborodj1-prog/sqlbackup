@@ -10,18 +10,19 @@ namespace SqlBackupWorker;
 /// Sincroniza NF-e e NFC-e do banco SQL Server do cliente com o SqlXmlMonitor.
 /// Chamado periodicamente pelo BackupWorker (a cada XmlSyncIntervalMinutos).
 ///
-/// FLUXO POR EXECUÇÃO:
-///   1. Verifica se XmlMonitorUrl está configurado (senão sai silencioso)
-///   2. GET /api/admin/config → atualiza IntervalOverride (usado pelo Worker)
-///   3. Consulta TOTAL_NFCE_EMISSAO + TOTAL_NFE para XMLs dos últimos 3 meses
-///   4. Para cada XML: verifica XmlSyncDb — pula se já enviado com mesmo status
-///   5. POST /api/xml com o XML e metadados
-///   6. Marca como enviado no SQLite
+/// FLUXO EM 2 FASES:
+///   Fase 1 — Capturar: SQL Server → SQLite (XmlFiscal)
+///     Consulta TOTAL_NFCE_EMISSAO e TOTAL_NFE, grava XML completo no buffer local.
+///     Re-enfileira automaticamente se Status mudou (Autorizado → Cancelado).
 ///
-/// DEDUPLICAÇÃO:
-///   XmlSyncDb (sqlbackup_controle.db) guarda Chave + Status.
-///   Se uma NFC-e era "Autorizado" e agora tem cancelamento ("Cancelado"),
-///   o status muda e o registro é reenviado com o XML de cancelamento.
+///   Fase 2 — Enviar: SQLite → SqlXmlMonitor
+///     Lê registros pendentes do SQLite (EnviadoEm IS NULL), POST /api/xml.
+///     Após envio bem-sucedido, apaga XML do buffer (preserva metadados).
+///     Registros com 5+ falhas são ignorados.
+///
+/// CONFIGURAÇÃO (appsettings.json > Backup:):
+///   XmlMonitorUrl, XmlMonitorApiKey, XmlSyncAtivo,
+///   XmlSyncIntervalMinutos, XmlSyncDataInicio, XmlSyncLimitePorRodada, XmlSyncRetencaoDias
 /// </summary>
 public sealed class XmlSync
 {
@@ -53,15 +54,22 @@ public sealed class XmlSync
         {
             AtualizarIntervalRemoto(url, apiKey);
 
-            var connStr   = BuildConnectionString();
             var pastaBase = _cfg["Backup:PastaBase"] ?? AppContext.BaseDirectory;
             var db        = new XmlSyncDb(pastaBase);
+            var limite    = int.TryParse(_cfg["Backup:XmlSyncLimitePorRodada"], out var l) && l > 0 ? l : 500;
+            var retencao  = int.TryParse(_cfg["Backup:XmlSyncRetencaoDias"],    out var r) && r > 0 ? r : 15;
 
-            int nfce = SincronizarNfce(connStr, url, apiKey, db);
-            int nfe  = SincronizarNfe (connStr, url, apiKey, db);
+            // Fase 1: SQL Server → SQLite
+            int capturados = Capturar(db, limite);
 
-            if (nfce + nfe > 0)
-                _logger.LogInformation("[XmlSync] {NFC} NFC-e + {NF} NF-e sincronizadas.", nfce, nfe);
+            // Fase 2: SQLite → Monitor
+            int enviados = EnviarPendentes(url, apiKey, db, limite);
+
+            // Limpeza do buffer local (mantém por retencao × 2 localmente)
+            db.LimparEnviados(retencao * 2);
+
+            if (capturados + enviados > 0)
+                _logger.LogInformation("[XmlSync] Capturados: {Cap} | Enviados: {Env}", capturados, enviados);
         }
         catch (Exception ex)
         {
@@ -69,7 +77,162 @@ public sealed class XmlSync
         }
     }
 
-    // ── Atualiza intervalo remoto ─────────────────────────────────────────────
+    // ── Fase 1 — Capturar SQL Server → SQLite ────────────────────────────────
+    private int Capturar(XmlSyncDb db, int limite)
+    {
+        var dataInicio = ParseDataInicio();
+        var connStr    = BuildConnectionString();
+        int total      = 0;
+
+        int capNfce = CapturarNfce(connStr, db, dataInicio, limite);
+        total += capNfce;
+
+        int capNfe  = CapturarNfe(connStr, db, dataInicio, Math.Max(1, limite - capNfce));
+        total += capNfe;
+
+        return total;
+    }
+
+    private int CapturarNfce(string connStr, XmlSyncDb db, DateTime dataInicio, int limite)
+    {
+        int novos = 0;
+        try
+        {
+            using var conn = new SqlConnection(connStr);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandTimeout = 60;
+            cmd.CommandText = @"
+                SELECT TOP(@lim)
+                       c.EMIT_CNPJ, c.EMIT_Nome,
+                       e.chaveNFCe, e.numeroNFCe, e.dataEmissao,
+                       e.xmlNFCe, e.xmlCancelamento
+                FROM TOTAL_NFCE_EMISSAO e
+                INNER JOIN TOTAL_CONFIG_NFCE c ON c.idConfigNfce = e.idConfigNFCe
+                WHERE e.xmlNFCe IS NOT NULL
+                  AND e.chaveNFCe IS NOT NULL
+                  AND e.dataEmissao >= @data
+                ORDER BY e.dataEmissao DESC";
+            cmd.Parameters.AddWithValue("@lim",  limite);
+            cmd.Parameters.AddWithValue("@data", dataInicio);
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                var rec = new XmlFiscalRecord(
+                    reader.GetString(2),
+                    "NFC-e",
+                    NormCnpj(reader.IsDBNull(0) ? "" : reader.GetString(0)),
+                    reader.IsDBNull(1) ? "" : reader.GetString(1),
+                    reader.IsDBNull(6) ? "Autorizado" : "Cancelado",
+                    reader.IsDBNull(3) ? null : reader.GetInt32(3),
+                    reader.IsDBNull(4) ? null : reader.GetDateTime(4).ToString("yyyy-MM-dd"),
+                    reader.IsDBNull(5) ? null : reader.GetString(5),
+                    reader.IsDBNull(6) ? null : reader.GetString(6));
+
+                if (db.UpsertXml(rec)) novos++;
+            }
+        }
+        catch (Exception ex) { _logger.LogWarning("[XmlSync] Captura NFC-e: {Msg}", ex.Message); }
+        return novos;
+    }
+
+    private int CapturarNfe(string connStr, XmlSyncDb db, DateTime dataInicio, int limite)
+    {
+        int novos = 0;
+        try
+        {
+            using var conn = new SqlConnection(connStr);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandTimeout = 60;
+            cmd.CommandText = @"
+                SELECT TOP(@lim)
+                       n.EMIT_CNPJ, c.EMIT_Nome,
+                       n.idNfeXML, n.dataEmissao,
+                       n.xmlEmitido, n.xmlCancelamento
+                FROM TOTAL_NFE n
+                INNER JOIN TOTAL_CONFIG_NFE c ON c.EMIT_CNPJ = n.EMIT_CNPJ
+                WHERE n.xmlEmitido IS NOT NULL
+                  AND n.idNfeXML IS NOT NULL
+                  AND n.dataEmissao >= @data
+                ORDER BY n.dataEmissao DESC";
+            cmd.Parameters.AddWithValue("@lim",  limite);
+            cmd.Parameters.AddWithValue("@data", dataInicio);
+
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                var rec = new XmlFiscalRecord(
+                    reader.GetString(2),
+                    "NF-e",
+                    NormCnpj(reader.IsDBNull(0) ? "" : reader.GetString(0)),
+                    reader.IsDBNull(1) ? "" : reader.GetString(1),
+                    reader.IsDBNull(5) ? "Autorizado" : "Cancelado",
+                    null,
+                    reader.IsDBNull(3) ? null : reader.GetDateTime(3).ToString("yyyy-MM-dd"),
+                    reader.IsDBNull(4) ? null : reader.GetString(4),
+                    reader.IsDBNull(5) ? null : reader.GetString(5));
+
+                if (db.UpsertXml(rec)) novos++;
+            }
+        }
+        catch (Exception ex) { _logger.LogWarning("[XmlSync] Captura NF-e: {Msg}", ex.Message); }
+        return novos;
+    }
+
+    // ── Fase 2 — Enviar SQLite → Monitor ─────────────────────────────────────
+    private int EnviarPendentes(string url, string apiKey, XmlSyncDb db, int limite)
+    {
+        var pendentes = db.BuscarPendentes(limite);
+        int enviados  = 0;
+
+        foreach (var p in pendentes)
+        {
+            var erro = Enviar(url, apiKey, p);
+            if (erro == null)
+            {
+                db.MarcarEnviado(p.Chave);
+                enviados++;
+            }
+            else
+            {
+                db.MarcarErro(p.Chave, erro);
+            }
+        }
+        return enviados;
+    }
+
+    private string? Enviar(string url, string apiKey, XmlFiscalRecord p)
+    {
+        try
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, $"{url}/api/xml");
+            req.Headers.Add("X-Xml-Api-Key", apiKey);
+            req.Content = JsonContent.Create(new
+            {
+                chave           = p.Chave,
+                clienteCnpj     = p.ClienteCNPJ,
+                clienteNome     = p.ClienteNome,
+                tipo            = p.Tipo,
+                status          = p.Status,
+                numero          = p.Numero,
+                dataEmissao     = p.DataEmissao,
+                xmlAutorizado   = p.XmlAutorizado,
+                xmlCancelamento = p.XmlCancelamento
+            });
+            var resp = _http.Send(req);
+            return resp.IsSuccessStatusCode
+                ? null
+                : $"HTTP {(int)resp.StatusCode}";
+        }
+        catch (Exception ex)
+        {
+            return ex.Message;
+        }
+    }
+
+    // ── Intervalo remoto ──────────────────────────────────────────────────────
     private void AtualizarIntervalRemoto(string url, string apiKey)
     {
         try
@@ -87,138 +250,11 @@ public sealed class XmlSync
         catch { /* ignora — usa local */ }
     }
 
-    // ── NFC-e ─────────────────────────────────────────────────────────────────
-    private int SincronizarNfce(string connStr, string url, string apiKey, XmlSyncDb db)
-    {
-        int enviados = 0;
-        try
-        {
-            using var conn = new SqlConnection(connStr);
-            conn.Open();
-            using var cmd = conn.CreateCommand();
-            cmd.CommandTimeout = 60;
-            cmd.CommandText = @"
-                SELECT c.EMIT_CNPJ, c.EMIT_Nome,
-                       e.chaveNFCe, e.numeroNFCe, e.dataEmissao,
-                       e.xmlNFCe, e.xmlCancelamento
-                FROM TOTAL_NFCE_EMISSAO e
-                INNER JOIN TOTAL_CONFIG_NFCE c ON c.idConfigNfce = e.idConfigNFCe
-                WHERE e.xmlNFCe IS NOT NULL
-                  AND e.chaveNFCe IS NOT NULL
-                  AND e.dataEmissao >= DATEADD(month, -3, GETDATE())";
-
-            using var reader = cmd.ExecuteReader();
-            while (reader.Read())
-            {
-                var cnpj    = NormCnpj(reader.IsDBNull(0) ? "" : reader.GetString(0));
-                var nome    = reader.IsDBNull(1) ? "" : reader.GetString(1);
-                var chave   = reader.GetString(2);
-                var numero  = reader.IsDBNull(3) ? (int?)null : reader.GetInt32(3);
-                var data    = reader.IsDBNull(4) ? (DateTime?)null : reader.GetDateTime(4);
-                var xmlAut  = reader.IsDBNull(5) ? null : reader.GetString(5);
-                var xmlCanc = reader.IsDBNull(6) ? null : reader.GetString(6);
-
-                var status = xmlCanc != null ? "Cancelado" : "Autorizado";
-                if (db.JaEnviado(chave, status)) continue;
-
-                if (Enviar(url, apiKey, new
-                {
-                    chave,
-                    clienteCnpj   = cnpj,
-                    clienteNome   = nome,
-                    tipo          = "NFC-e",
-                    status,
-                    numero,
-                    dataEmissao   = data?.ToString("yyyy-MM-dd"),
-                    xmlAutorizado = xmlAut,
-                    xmlCancelamento = xmlCanc
-                }))
-                {
-                    db.Marcar(chave, status);
-                    enviados++;
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning("[XmlSync] NFC-e: {Msg}", ex.Message);
-        }
-        return enviados;
-    }
-
-    // ── NF-e ──────────────────────────────────────────────────────────────────
-    private int SincronizarNfe(string connStr, string url, string apiKey, XmlSyncDb db)
-    {
-        int enviados = 0;
-        try
-        {
-            using var conn = new SqlConnection(connStr);
-            conn.Open();
-            using var cmd = conn.CreateCommand();
-            cmd.CommandTimeout = 60;
-            cmd.CommandText = @"
-                SELECT n.EMIT_CNPJ, c.EMIT_Nome,
-                       n.idNfeXML, n.dataEmissao,
-                       n.xmlEmitido, n.xmlCancelamento
-                FROM TOTAL_NFE n
-                INNER JOIN TOTAL_CONFIG_NFE c ON c.EMIT_CNPJ = n.EMIT_CNPJ
-                WHERE n.xmlEmitido IS NOT NULL
-                  AND n.idNfeXML IS NOT NULL
-                  AND n.dataEmissao >= DATEADD(month, -3, GETDATE())";
-
-            using var reader = cmd.ExecuteReader();
-            while (reader.Read())
-            {
-                var cnpj    = NormCnpj(reader.IsDBNull(0) ? "" : reader.GetString(0));
-                var nome    = reader.IsDBNull(1) ? "" : reader.GetString(1);
-                var chave   = reader.GetString(2);
-                var data    = reader.IsDBNull(3) ? (DateTime?)null : reader.GetDateTime(3);
-                var xmlAut  = reader.IsDBNull(4) ? null : reader.GetString(4);
-                var xmlCanc = reader.IsDBNull(5) ? null : reader.GetString(5);
-
-                var status = xmlCanc != null ? "Cancelado" : "Autorizado";
-                if (db.JaEnviado(chave, status)) continue;
-
-                if (Enviar(url, apiKey, new
-                {
-                    chave,
-                    clienteCnpj   = cnpj,
-                    clienteNome   = nome,
-                    tipo          = "NF-e",
-                    status,
-                    numero        = (int?)null,
-                    dataEmissao   = data?.ToString("yyyy-MM-dd"),
-                    xmlAutorizado = xmlAut,
-                    xmlCancelamento = xmlCanc
-                }))
-                {
-                    db.Marcar(chave, status);
-                    enviados++;
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning("[XmlSync] NF-e: {Msg}", ex.Message);
-        }
-        return enviados;
-    }
-
     // ── Helpers ───────────────────────────────────────────────────────────────
-    private bool Enviar(string url, string apiKey, object payload)
+    private DateTime ParseDataInicio()
     {
-        try
-        {
-            var req = new HttpRequestMessage(HttpMethod.Post, $"{url}/api/xml");
-            req.Headers.Add("X-Xml-Api-Key", apiKey);
-            req.Content = JsonContent.Create(payload);
-            var resp = _http.Send(req);
-            return resp.IsSuccessStatusCode;
-        }
-        catch
-        {
-            return false;
-        }
+        var s = _cfg["Backup:XmlSyncDataInicio"] ?? "";
+        return DateTime.TryParse(s, out var dt) ? dt : DateTime.Today.AddMonths(-3);
     }
 
     private string BuildConnectionString()

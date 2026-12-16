@@ -176,6 +176,9 @@ namespace SqlBackupWorker
 
             if ((DateTime.Now - _ultimoXmlSync).TotalMinutes < interval) return;
 
+            // XmlSyncAtivo = false desativa explicitamente; se ausente, usa comportamento legado (URL vazia = pula)
+            if (bool.TryParse(_cfg["Backup:XmlSyncAtivo"], out var ativo) && !ativo) return;
+
             var xmlUrl = _cfg["Backup:XmlMonitorUrl"] ?? "";
             if (string.IsNullOrWhiteSpace(xmlUrl)) return;
 
