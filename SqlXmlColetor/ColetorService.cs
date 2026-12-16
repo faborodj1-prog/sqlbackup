@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -13,9 +14,10 @@ internal sealed class ColetorService : IDisposable
     private readonly System.Windows.Forms.Timer _timer;
     private bool _coletando = false;
     private string? _jwtToken;
-    private DateTime _tokenExpira = DateTime.MinValue;
+    private DateTime _tokenExpira       = DateTime.MinValue;
+    private DateTime _ultimaVerifUpdate = DateTime.MinValue;
 
-    private static readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(30) };
+    private static readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(60) };
 
     public event Action<string>? StatusChanged;
     public event Action?         ColetaConcluida;
@@ -98,6 +100,13 @@ internal sealed class ColetorService : IDisposable
 
             Atualizar($"OK — {total} XMLs coletados | Total local: {TotalLocal}");
             ColetaConcluida?.Invoke();
+
+            // Verifica atualização 1× por dia
+            if (DateTime.Now - _ultimaVerifUpdate > TimeSpan.FromHours(24))
+            {
+                _ultimaVerifUpdate = DateTime.Now;
+                _ = VerificarAtualizacaoAsync(cfg);
+            }
         }
         catch (Exception ex)
         {
@@ -246,6 +255,69 @@ internal sealed class ColetorService : IDisposable
             await _http.SendAsync(req);
         }
         catch { /* ignora — não crítico */ }
+    }
+
+    // ── Auto-update ───────────────────────────────────────────────────────────
+
+    private static string LerVersaoLocal()
+    {
+        var versionFile = Path.Combine(AppContext.BaseDirectory, "version.txt");
+        return File.Exists(versionFile) ? File.ReadAllText(versionFile).Trim() : "0.0.0.0";
+    }
+
+    private async Task VerificarAtualizacaoAsync(ConfigRecord cfg)
+    {
+        try
+        {
+            var versaoLocal = LerVersaoLocal();
+            var url  = cfg.MonitorUrl.TrimEnd('/');
+            var resp = await _http.GetAsync($"{url}/api/versao-coletor");
+            if (!resp.IsSuccessStatusCode) return;
+
+            var body = await resp.Content.ReadAsStringAsync();
+            using var doc = JsonDocument.Parse(body);
+            var versaoRemota = doc.RootElement.TryGetString("versao");
+            var updateUrl    = doc.RootElement.TryGetString("url");
+
+            if (string.IsNullOrEmpty(versaoRemota) || string.IsNullOrEmpty(updateUrl)) return;
+            if (versaoRemota == versaoLocal) return;
+
+            Atualizar($"Atualização {versaoRemota} disponível. Baixando...");
+            await BaixarEAplicarUpdateAsync(updateUrl);
+        }
+        catch { /* ignora — não crítico */ }
+    }
+
+    private async Task BaixarEAplicarUpdateAsync(string url)
+    {
+        var exeDir    = AppContext.BaseDirectory;
+        var updateDir = Path.Combine(exeDir, "update");
+        Directory.CreateDirectory(updateDir);
+        var zipPath = Path.Combine(updateDir, "sqlxmlcoletor_update.zip");
+
+        // Baixa o ZIP
+        using var resp = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+        if (!resp.IsSuccessStatusCode) return;
+        using (var fs = File.Create(zipPath))
+            await resp.Content.CopyToAsync(fs);
+
+        // Extrai (sobrescreve)
+        ZipFile.ExtractToDirectory(zipPath, updateDir, overwriteFiles: true);
+        File.Delete(zipPath);
+
+        // Executa updater.ps1 — ele para o processo e reinicia
+        var updaterPath = Path.Combine(exeDir, "updater.ps1");
+        if (!File.Exists(updaterPath)) return;
+
+        var psi = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName        = "powershell.exe",
+            Arguments       = $"-ExecutionPolicy Bypass -File \"{updaterPath}\"",
+            UseShellExecute = false,
+            CreateNoWindow  = true,
+        };
+        System.Diagnostics.Process.Start(psi);
+        // O updater encerra e reinicia este processo
     }
 
     public async Task<bool> TestarConexaoAsync(string url, string login, string senha)

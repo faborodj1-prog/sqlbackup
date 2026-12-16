@@ -20,4 +20,9 @@
     <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Include="version.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="updater.ps1"  CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
