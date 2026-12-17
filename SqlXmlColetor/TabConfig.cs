@@ -14,10 +14,10 @@ internal sealed class TabConfig : UserControl
     private readonly Label   _lblResult  = new();
 
     // Coleta
-    private readonly NumericUpDown _numInterval   = new();
-    private readonly TextBox       _txtDataInicio = new();
-    private readonly TextBox       _txtDataFim    = new();
-    private readonly NumericUpDown _numRetencao   = new();
+    private readonly NumericUpDown  _numInterval   = new();
+    private readonly DateTimePicker _dtpDataInicio = new();
+    private readonly DateTimePicker _dtpDataFim    = new();
+    private readonly NumericUpDown  _numRetencao   = new();
 
     // Sistema
     private readonly CheckBox _chkStartup = new();
@@ -78,17 +78,34 @@ internal sealed class TabConfig : UserControl
         _numInterval.Minimum = 5; _numInterval.Maximum = 1440; _numInterval.Value = 30; _numInterval.Width = 80;
         pnl.Controls.Add(CriarLinha("Intervalo de coleta (min):", LBL, _numInterval));
 
-        pnl.Controls.Add(CriarLinha("Data início da coleta:", LBL, CriarTxt(_txtDataInicio, 140, "yyyy-MM-dd")));
-        pnl.Controls.Add(CriarLinha("Data fim da coleta:",    LBL, CriarTxt(_txtDataFim,    140, "vazio = hoje")));
+        // Data início — obrigatória
+        _dtpDataInicio.Format       = DateTimePickerFormat.Custom;
+        _dtpDataInicio.CustomFormat = "dd/MM/yyyy";
+        _dtpDataInicio.Width        = 140;
+        _dtpDataInicio.Value        = DateTime.Today.AddMonths(-3);
+        pnl.Controls.Add(CriarLinha("Data início da coleta:", LBL, _dtpDataInicio));
 
-        pnl.Controls.Add(new Label
+        // Data fim — opcional; ShowCheckBox: desmarcado = hoje
+        _dtpDataFim.Format       = DateTimePickerFormat.Custom;
+        _dtpDataFim.CustomFormat = "dd/MM/yyyy";
+        _dtpDataFim.Width        = 140;
+        _dtpDataFim.ShowCheckBox = true;
+        _dtpDataFim.Checked      = false;   // desmarcado = "hoje"
+        _dtpDataFim.Value        = DateTime.Today;
+        var rowFim = CriarLinha("Data fim da coleta:", LBL, _dtpDataFim);
+
+        // legenda ao lado do picker
+        var lblFimHint = new Label
         {
-            Text      = "Período de coleta: XMLs emitidos entre Data início e Data fim serão importados.\nDeixe Data fim em branco para importar até hoje.",
+            Text      = "  (desmarcado = hoje)",
             AutoSize  = true,
+            Height    = 26,
             ForeColor = Color.FromArgb(100, 116, 139),
             Font      = new Font("Segoe UI", 8.5f, FontStyle.Italic),
-            Margin    = new Padding(LBL, 0, 0, 10),
-        });
+            TextAlign = ContentAlignment.MiddleLeft,
+        };
+        rowFim.Controls.Add(lblFimHint);
+        pnl.Controls.Add(rowFim);
 
         _numRetencao.Minimum = 1; _numRetencao.Maximum = 3650; _numRetencao.Value = 15; _numRetencao.Width = 80;
         pnl.Controls.Add(CriarLinha("Dias para apagar XMLs do banco online:", LBL, _numRetencao));
@@ -205,11 +222,26 @@ internal sealed class TabConfig : UserControl
     private void Carregar()
     {
         var c = _db.LerConfig();
-        _txtUrl.Text        = c.MonitorUrl;
-        _txtAdminPw.Text    = c.AdminPassword;
-        _numInterval.Value  = Math.Max(5, Math.Min(1440, c.IntervalMinutos));
-        _txtDataInicio.Text = c.DataInicio;
-        _txtDataFim.Text    = c.DataFim;
+        _txtUrl.Text       = c.MonitorUrl;
+        _txtAdminPw.Text   = c.AdminPassword;
+        _numInterval.Value = Math.Max(5, Math.Min(1440, c.IntervalMinutos));
+
+        if (!string.IsNullOrWhiteSpace(c.DataInicio) && DateTime.TryParse(c.DataInicio, out var di))
+            _dtpDataInicio.Value = di;
+        else
+            _dtpDataInicio.Value = DateTime.Today.AddMonths(-3);
+
+        if (!string.IsNullOrWhiteSpace(c.DataFim) && DateTime.TryParse(c.DataFim, out var df))
+        {
+            _dtpDataFim.Checked = true;
+            _dtpDataFim.Value   = df;
+        }
+        else
+        {
+            _dtpDataFim.Checked = false;
+            _dtpDataFim.Value   = DateTime.Today;
+        }
+
         _numRetencao.Value  = Math.Max(1, Math.Min(3650, c.RetencaoDias));
         _chkStartup.Checked = c.IniciarComWindows;
         _lblDbPath.Text     = $"Banco local: {_db.DbPath}";
@@ -221,8 +253,8 @@ internal sealed class TabConfig : UserControl
             MonitorUrl:        _txtUrl.Text.Trim(),
             AdminPassword:     _txtAdminPw.Text,
             IntervalMinutos:   (int)_numInterval.Value,
-            DataInicio:        _txtDataInicio.Text.Trim(),
-            DataFim:           _txtDataFim.Text.Trim(),
+            DataInicio:        _dtpDataInicio.Value.ToString("yyyy-MM-dd"),
+            DataFim:           _dtpDataFim.Checked ? _dtpDataFim.Value.ToString("yyyy-MM-dd") : "",
             RetencaoDias:      (int)_numRetencao.Value,
             IniciarComWindows: _chkStartup.Checked);
         _db.SalvarConfig(c);
