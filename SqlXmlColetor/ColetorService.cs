@@ -13,8 +13,6 @@ internal sealed class ColetorService : IDisposable
     private readonly ColetorDb _db;
     private readonly System.Windows.Forms.Timer _timer;
     private bool _coletando = false;
-    private string? _jwtToken;
-    private DateTime _tokenExpira       = DateTime.MinValue;
     private DateTime _ultimaVerifUpdate = DateTime.MinValue;
 
     private static readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(60) };
@@ -63,9 +61,9 @@ internal sealed class ColetorService : IDisposable
 
         var cfg = _db.LerConfig();
         if (string.IsNullOrWhiteSpace(cfg.MonitorUrl) ||
-            string.IsNullOrWhiteSpace(cfg.Login))
+            string.IsNullOrWhiteSpace(cfg.AdminPassword))
         {
-            Atualizar("Configure a URL e o login do monitor.");
+            Atualizar("Configure a URL e o Admin Password do monitor.");
             _coletando = false;
             return;
         }
@@ -77,25 +75,16 @@ internal sealed class ColetorService : IDisposable
 
         try
         {
-            Atualizar("Autenticando...");
-            var token = await ObterTokenAsync(cfg);
-            if (token == null)
-            {
-                Atualizar("Falha na autenticação. Verifique login e senha.");
-                _coletando = false;
-                return;
-            }
-
             Atualizar("Coletando XMLs...");
-            var total = await ColetarXmlsAsync(cfg, token);
+            var total = await ColetarXmlsAsync(cfg);
 
             _db.AtualizarContadores();
             TotalLocal    = _db.ContarXmls();
             UltimaColeta  = DateTime.Now;
             ProximaColeta = DateTime.Now.AddMinutes(interval);
 
-            // Atualiza RetencaoDias no Render se tiver admin password configurado
-            if (!string.IsNullOrWhiteSpace(cfg.AdminPassword) && cfg.RetencaoDias > 0)
+            // Atualiza RetencaoDias no Render via /api/xml/config
+            if (cfg.RetencaoDias > 0)
                 await AtualizarRetencaoRenderAsync(cfg);
 
             Atualizar($"OK — {total} XMLs coletados | Total local: {TotalLocal}");
@@ -118,50 +107,23 @@ internal sealed class ColetorService : IDisposable
         }
     }
 
-    private async Task<string?> ObterTokenAsync(ConfigRecord cfg)
+    private async Task<int> ColetarXmlsAsync(ConfigRecord cfg)
     {
-        if (!string.IsNullOrEmpty(_jwtToken) && DateTime.Now < _tokenExpira)
-            return _jwtToken;
+        var url   = cfg.MonitorUrl.TrimEnd('/');
+        var hoje  = DateTime.Now;
+        int total = 0;
 
-        try
-        {
-            var url  = cfg.MonitorUrl.TrimEnd('/');
-            var resp = await _http.PostAsJsonAsync($"{url}/api/auth/login",
-                new { login = cfg.Login, senha = cfg.Senha });
-            if (!resp.IsSuccessStatusCode) return null;
-
-            var body = await resp.Content.ReadAsStringAsync();
-            using var doc = JsonDocument.Parse(body);
-            var token = doc.RootElement.TryGetProperty("token", out var t) ? t.GetString() : null;
-            if (!string.IsNullOrEmpty(token))
-            {
-                _jwtToken   = token;
-                _tokenExpira = DateTime.Now.AddHours(23); // JWT expira em 24h
-            }
-            return token;
-        }
-        catch { return null; }
-    }
-
-    private async Task<int> ColetarXmlsAsync(ConfigRecord cfg, string token)
-    {
-        var url    = cfg.MonitorUrl.TrimEnd('/');
-        var hoje   = DateTime.Now;
-        int total  = 0;
-
-        // Calcula período: DataInicio configurada ou últimos 3 meses
+        // Período configurável: DataInicio → DataFim (vazio = hoje)
         DateTime dataInicio = string.IsNullOrWhiteSpace(cfg.DataInicio) || !DateTime.TryParse(cfg.DataInicio, out var di)
-            ? hoje.AddMonths(-3)
-            : di;
+            ? hoje.AddMonths(-3) : di;
+        DateTime dataFim    = string.IsNullOrWhiteSpace(cfg.DataFim)    || !DateTime.TryParse(cfg.DataFim,    out var df)
+            ? hoje : df;
 
-        // Percorre mês a mês para não sobrecarregar a API
+        // Percorre mês a mês
         var meses = new List<(int mes, int ano)>();
         var cur   = new DateTime(dataInicio.Year, dataInicio.Month, 1);
-        while (cur <= hoje)
-        {
-            meses.Add((cur.Month, cur.Year));
-            cur = cur.AddMonths(1);
-        }
+        var fim   = new DateTime(dataFim.Year, dataFim.Month, 1);
+        while (cur <= fim) { meses.Add((cur.Month, cur.Year)); cur = cur.AddMonths(1); }
 
         foreach (var (mes, ano) in meses)
         {
@@ -170,37 +132,28 @@ internal sealed class ColetorService : IDisposable
             {
                 var query = $"{url}/api/xmls?mes={mes}&ano={ano}&pagina={pagina}";
                 using var req = new HttpRequestMessage(HttpMethod.Get, query);
-                req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+                req.Headers.Add("X-Admin-Password", cfg.AdminPassword);
                 var resp = await _http.SendAsync(req);
                 if (!resp.IsSuccessStatusCode) break;
 
                 var body = await resp.Content.ReadAsStringAsync();
                 using var doc = JsonDocument.Parse(body);
-                var root   = doc.RootElement;
-                var items  = root.TryGetProperty("items",   out var ip) ? ip.EnumerateArray().ToList() : new List<JsonElement>();
+                var root    = doc.RootElement;
+                var items   = root.TryGetProperty("items",   out var ip) ? ip.EnumerateArray().ToList() : new List<JsonElement>();
                 var paginas = root.TryGetProperty("paginas", out var pp) ? pp.GetInt32() : 1;
 
                 foreach (var item in items)
                 {
-                    var chave = item.TryGetProperty("Chave", out var cp)
-                        ? cp.GetString() ?? item.TryGetString("chave")
-                        : item.TryGetString("chave");
+                    var chave = item.TryGetString("Chave") ?? item.TryGetString("chave");
                     if (string.IsNullOrEmpty(chave)) continue;
 
-                    // Busca XML completo apenas se não tiver localmente
-                    var local = _db.BuscarXml(chave);
                     var statusRemoto = item.TryGetString("Status") ?? item.TryGetString("status") ?? "Autorizado";
-                    if (local != null && local.Status == statusRemoto) continue;
+                    var local = _db.BuscarXml(chave);
+                    if (local != null && local.Status == statusRemoto &&
+                        !string.IsNullOrEmpty(local.XmlAutorizado ?? local.XmlCancelamento)) continue;
 
-                    // Baixa o XML individual para obter o conteúdo
                     var xmlAut  = item.TryGetString("XmlAutorizado")   ?? item.TryGetString("xmlAutorizado");
                     var xmlCanc = item.TryGetString("XmlCancelamento") ?? item.TryGetString("xmlCancelamento");
-
-                    // Se não vier inline, faz download individual
-                    if (string.IsNullOrEmpty(xmlAut) && string.IsNullOrEmpty(xmlCanc))
-                    {
-                        (xmlAut, xmlCanc) = await BaixarXmlIndividualAsync(url, token, chave);
-                    }
 
                     var rec = new XmlRecord(
                         chave,
@@ -208,7 +161,7 @@ internal sealed class ColetorService : IDisposable
                         item.TryGetString("ClienteNome") ?? item.TryGetString("clienteNome") ?? "",
                         item.TryGetString("Tipo")        ?? item.TryGetString("tipo")        ?? "NFC-e",
                         statusRemoto,
-                        item.TryGetInt("Numero")         ?? item.TryGetInt("numero"),
+                        item.TryGetInt("Numero") ?? item.TryGetInt("numero"),
                         item.TryGetString("DataEmissao") ?? item.TryGetString("dataEmissao"),
                         xmlAut,
                         xmlCanc,
@@ -225,36 +178,17 @@ internal sealed class ColetorService : IDisposable
         return total;
     }
 
-    private async Task<(string? xmlAut, string? xmlCanc)> BaixarXmlIndividualAsync(string url, string token, string chave)
-    {
-        try
-        {
-            using var req = new HttpRequestMessage(HttpMethod.Get, $"{url}/api/xmls/{chave}/download");
-            req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
-            var resp = await _http.SendAsync(req);
-            if (!resp.IsSuccessStatusCode) return (null, null);
-            var xml = await resp.Content.ReadAsStringAsync();
-            // O download retorna o XML do status atual; cancelado = xmlCancelamento
-            return (xml, null);
-        }
-        catch { return (null, null); }
-    }
-
     private async Task AtualizarRetencaoRenderAsync(ConfigRecord cfg)
     {
         try
         {
             var url = cfg.MonitorUrl.TrimEnd('/');
-            using var req = new HttpRequestMessage(HttpMethod.Put, $"{url}/api/admin/config");
+            using var req = new HttpRequestMessage(HttpMethod.Put, $"{url}/api/xml/config");
             req.Headers.Add("X-Admin-Password", cfg.AdminPassword);
-            req.Content = JsonContent.Create(new
-            {
-                xmlSyncIntervalMinutos = 15, // mantém valor remoto; seria ideal ler antes
-                retencaoDias           = cfg.RetencaoDias
-            });
+            req.Content = JsonContent.Create(new { xmlSyncIntervalMinutos = 15, retencaoDias = cfg.RetencaoDias });
             await _http.SendAsync(req);
         }
-        catch { /* ignora — não crítico */ }
+        catch { }
     }
 
     // ── Auto-update ───────────────────────────────────────────────────────────
@@ -271,7 +205,7 @@ internal sealed class ColetorService : IDisposable
         {
             var versaoLocal = LerVersaoLocal();
             // Usa o SqlBackupMonitor (já existente) — não o SqlXmlMonitor
-            var url  = cfg.BackupMonitorUrl.TrimEnd('/');
+            var url  = cfg.MonitorUrl.TrimEnd('/');
             if (string.IsNullOrWhiteSpace(url)) return;
             var resp = await _http.GetAsync($"{url}/api/versao-coletor");
             if (!resp.IsSuccessStatusCode) return;
@@ -322,12 +256,13 @@ internal sealed class ColetorService : IDisposable
         // O updater encerra e reinicia este processo
     }
 
-    public async Task<bool> TestarConexaoAsync(string url, string login, string senha)
+    public async Task<bool> TestarConexaoAsync(string url, string adminPw)
     {
         try
         {
-            var resp = await _http.PostAsJsonAsync($"{url.TrimEnd('/')}/api/auth/login",
-                new { login, senha });
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"{url.TrimEnd('/')}/api/xmls?pagina=1&mes=1&ano=2020");
+            req.Headers.Add("X-Admin-Password", adminPw);
+            var resp = await _http.SendAsync(req);
             return resp.IsSuccessStatusCode;
         }
         catch { return false; }

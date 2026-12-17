@@ -8,18 +8,16 @@ internal sealed class TabConfig : UserControl
     private readonly ColetorService _svc;
 
     // Conexão
-    private readonly TextBox _txtUrl          = new();
-    private readonly TextBox _txtLogin        = new();
-    private readonly TextBox _txtSenha        = new();
-    private readonly TextBox _txtAdminPw      = new();
-    private readonly TextBox _txtBackupMonitorUrl = new();
-    private readonly Button  _btnTestar       = new();
-    private readonly Label   _lblTesteResult  = new();
+    private readonly TextBox _txtUrl     = new();
+    private readonly TextBox _txtAdminPw = new();
+    private readonly Button  _btnTestar  = new();
+    private readonly Label   _lblResult  = new();
 
     // Coleta
-    private readonly NumericUpDown _numInterval    = new();
-    private readonly TextBox       _txtDataInicio  = new();
-    private readonly NumericUpDown _numRetencao    = new();
+    private readonly NumericUpDown _numInterval   = new();
+    private readonly TextBox       _txtDataInicio = new();
+    private readonly TextBox       _txtDataFim    = new();
+    private readonly NumericUpDown _numRetencao   = new();
 
     // Sistema
     private readonly CheckBox _chkStartup = new();
@@ -40,25 +38,21 @@ internal sealed class TabConfig : UserControl
         var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
         var pnl    = new FlowLayoutPanel
         {
-            FlowDirection    = FlowDirection.TopDown,
-            WrapContents     = false,
-            AutoSize         = true,
-            AutoSizeMode     = AutoSizeMode.GrowAndShrink,
-            Padding          = new Padding(24, 16, 24, 24),
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents  = false,
+            AutoSize      = true,
+            AutoSizeMode  = AutoSizeMode.GrowAndShrink,
+            Padding       = new Padding(24, 16, 24, 24),
         };
 
-        // Largura dos campos
         const int LBL = 230;
         const int FLD = 320;
 
         // ── Monitor Remoto ──────────────────────────────────────────────────
-        pnl.Controls.Add(CriarSecao("Monitor Remoto (SqlXmlMonitor)"));
+        pnl.Controls.Add(CriarSecao("Monitor Remoto (SqlBackup Monitor)"));
 
-        pnl.Controls.Add(CriarLinha("URL do monitor:",           LBL, CriarTxt(_txtUrl,    FLD, "https://sqlxmlmonitor.onrender.com")));
-        pnl.Controls.Add(CriarLinha("Login (contador):",         LBL, CriarTxt(_txtLogin,  FLD)));
-        pnl.Controls.Add(CriarLinha("Senha:",                    LBL, CriarPw(_txtSenha,   FLD)));
-        pnl.Controls.Add(CriarLinha("Admin Password (opcional):",LBL, CriarPw(_txtAdminPw, FLD, "Para ajustar retenção no servidor Render")));
-        pnl.Controls.Add(CriarLinha("SqlBackup Monitor (auto-update):", LBL, CriarTxt(_txtBackupMonitorUrl, FLD, "https://sqlbackup-monitor.onrender.com")));
+        pnl.Controls.Add(CriarLinha("URL do monitor:", LBL, CriarTxt(_txtUrl, FLD, "https://sqlbackup-monitor.onrender.com")));
+        pnl.Controls.Add(CriarLinha("Admin Password:", LBL, CriarPw(_txtAdminPw, FLD)));
 
         // Botão testar
         _btnTestar.Text      = "Testar Conexão";
@@ -69,13 +63,13 @@ internal sealed class TabConfig : UserControl
         _btnTestar.ForeColor = Color.White;
         _btnTestar.Font      = new Font("Segoe UI", 9f);
         _btnTestar.Click    += async (_, _) => await TestarConexao();
-        _lblTesteResult.AutoSize  = true;
-        _lblTesteResult.ForeColor = Color.Gray;
-        _lblTesteResult.Font      = new Font("Segoe UI", 9f);
+        _lblResult.AutoSize  = true;
+        _lblResult.ForeColor = Color.Gray;
+        _lblResult.Font      = new Font("Segoe UI", 9f);
         var testeRow = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(LBL, 0, 0, 8) };
         testeRow.Controls.Add(_btnTestar);
         testeRow.Controls.Add(new Panel { Width = 10, Height = 1 });
-        testeRow.Controls.Add(_lblTesteResult);
+        testeRow.Controls.Add(_lblResult);
         pnl.Controls.Add(testeRow);
 
         // ── Configurações de Coleta ─────────────────────────────────────────
@@ -84,14 +78,24 @@ internal sealed class TabConfig : UserControl
         _numInterval.Minimum = 5; _numInterval.Maximum = 1440; _numInterval.Value = 30; _numInterval.Width = 80;
         pnl.Controls.Add(CriarLinha("Intervalo de coleta (min):", LBL, _numInterval));
 
-        pnl.Controls.Add(CriarLinha("Período a importar desde:",  LBL, CriarTxt(_txtDataInicio, 120, "yyyy-MM-dd (vazio = 3 meses)")));
-
-        _numRetencao.Minimum = 1; _numRetencao.Maximum = 3650; _numRetencao.Value = 90; _numRetencao.Width = 80;
-        pnl.Controls.Add(CriarLinha("Retenção local (dias):", LBL, _numRetencao));
+        pnl.Controls.Add(CriarLinha("Data início da coleta:", LBL, CriarTxt(_txtDataInicio, 140, "yyyy-MM-dd")));
+        pnl.Controls.Add(CriarLinha("Data fim da coleta:",    LBL, CriarTxt(_txtDataFim,    140, "vazio = hoje")));
 
         pnl.Controls.Add(new Label
         {
-            Text      = "Retenção local: XMLs com data de emissão mais antiga que N dias são\nremovidos do banco local. Se tiver Admin Password, também ajusta no Render.",
+            Text      = "Período de coleta: XMLs emitidos entre Data início e Data fim serão importados.\nDeixe Data fim em branco para importar até hoje.",
+            AutoSize  = true,
+            ForeColor = Color.FromArgb(100, 116, 139),
+            Font      = new Font("Segoe UI", 8.5f, FontStyle.Italic),
+            Margin    = new Padding(LBL, 0, 0, 10),
+        });
+
+        _numRetencao.Minimum = 1; _numRetencao.Maximum = 3650; _numRetencao.Value = 15; _numRetencao.Width = 80;
+        pnl.Controls.Add(CriarLinha("Dias para apagar XMLs do banco online:", LBL, _numRetencao));
+
+        pnl.Controls.Add(new Label
+        {
+            Text      = "XMLs com data de emissão mais antiga que N dias serão apagados do banco online (Render).",
             AutoSize  = true,
             ForeColor = Color.FromArgb(100, 116, 139),
             Font      = new Font("Segoe UI", 8.5f, FontStyle.Italic),
@@ -115,7 +119,7 @@ internal sealed class TabConfig : UserControl
         // ── Botões ──────────────────────────────────────────────────────────
         var btns = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(LBL, 8, 0, 0) };
 
-        _btnSalvar.Text      = "💾 Salvar";
+        _btnSalvar.Text      = "Salvar";
         _btnSalvar.Width     = 110;
         _btnSalvar.Height    = 34;
         _btnSalvar.FlatStyle = FlatStyle.Flat;
@@ -124,7 +128,7 @@ internal sealed class TabConfig : UserControl
         _btnSalvar.Font      = new Font("Segoe UI", 9.5f, FontStyle.Bold);
         _btnSalvar.Click    += (_, _) => Salvar();
 
-        _btnColetar.Text      = "▶ Coletar Agora";
+        _btnColetar.Text      = "Coletar Agora";
         _btnColetar.Width     = 140;
         _btnColetar.Height    = 34;
         _btnColetar.FlatStyle = FlatStyle.Flat;
@@ -169,8 +173,8 @@ internal sealed class TabConfig : UserControl
 
     private static TextBox CriarTxt(TextBox tb, int width, string? placeholder = null)
     {
-        tb.Width           = width;
-        tb.Font            = new Font("Segoe UI", 9f);
+        tb.Width = width;
+        tb.Font  = new Font("Segoe UI", 9f);
         if (placeholder != null) tb.PlaceholderText = placeholder;
         return tb;
     }
@@ -201,30 +205,26 @@ internal sealed class TabConfig : UserControl
     private void Carregar()
     {
         var c = _db.LerConfig();
-        _txtUrl.Text         = c.MonitorUrl;
-        _txtLogin.Text       = c.Login;
-        _txtSenha.Text       = c.Senha;
-        _txtAdminPw.Text         = c.AdminPassword;
-        _txtBackupMonitorUrl.Text = c.BackupMonitorUrl;
-        _numInterval.Value   = Math.Max(5, Math.Min(1440, c.IntervalMinutos));
-        _txtDataInicio.Text  = c.DataInicio;
-        _numRetencao.Value   = Math.Max(1, Math.Min(3650, c.RetencaoDias));
-        _chkStartup.Checked  = c.IniciarComWindows;
-        _lblDbPath.Text      = $"Banco local: {_db.DbPath}";
+        _txtUrl.Text        = c.MonitorUrl;
+        _txtAdminPw.Text    = c.AdminPassword;
+        _numInterval.Value  = Math.Max(5, Math.Min(1440, c.IntervalMinutos));
+        _txtDataInicio.Text = c.DataInicio;
+        _txtDataFim.Text    = c.DataFim;
+        _numRetencao.Value  = Math.Max(1, Math.Min(3650, c.RetencaoDias));
+        _chkStartup.Checked = c.IniciarComWindows;
+        _lblDbPath.Text     = $"Banco local: {_db.DbPath}";
     }
 
     private void Salvar()
     {
         var c = new ConfigRecord(
             MonitorUrl:        _txtUrl.Text.Trim(),
-            Login:             _txtLogin.Text.Trim(),
-            Senha:             _txtSenha.Text,
             AdminPassword:     _txtAdminPw.Text,
             IntervalMinutos:   (int)_numInterval.Value,
             DataInicio:        _txtDataInicio.Text.Trim(),
+            DataFim:           _txtDataFim.Text.Trim(),
             RetencaoDias:      (int)_numRetencao.Value,
-            IniciarComWindows: _chkStartup.Checked,
-            BackupMonitorUrl:  _txtBackupMonitorUrl.Text.Trim());
+            IniciarComWindows: _chkStartup.Checked);
         _db.SalvarConfig(c);
 
         AtualizarStartup(c.IniciarComWindows);
@@ -235,14 +235,14 @@ internal sealed class TabConfig : UserControl
 
     private async Task TestarConexao()
     {
-        _lblTesteResult.ForeColor = Color.Gray;
-        _lblTesteResult.Text      = "Testando...";
-        _btnTestar.Enabled        = false;
+        _lblResult.ForeColor = Color.Gray;
+        _lblResult.Text      = "Testando...";
+        _btnTestar.Enabled   = false;
         try
         {
-            var ok = await _svc.TestarConexaoAsync(_txtUrl.Text.Trim(), _txtLogin.Text.Trim(), _txtSenha.Text);
-            _lblTesteResult.ForeColor = ok ? Color.FromArgb(16, 185, 129) : Color.FromArgb(220, 38, 38);
-            _lblTesteResult.Text      = ok ? "✓ Conexão OK" : "✗ Falha na autenticação";
+            var ok = await _svc.TestarConexaoAsync(_txtUrl.Text.Trim(), _txtAdminPw.Text);
+            _lblResult.ForeColor = ok ? Color.FromArgb(16, 185, 129) : Color.FromArgb(220, 38, 38);
+            _lblResult.Text      = ok ? "Conexao OK" : "Falha — verifique URL e Admin Password";
         }
         finally { _btnTestar.Enabled = true; }
     }

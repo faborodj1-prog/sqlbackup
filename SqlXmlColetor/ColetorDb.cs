@@ -23,14 +23,12 @@ internal record ClienteRecord(
 
 internal record ConfigRecord(
     string MonitorUrl,
-    string Login,
-    string Senha,
     string AdminPassword,
     int    IntervalMinutos,
     string DataInicio,
+    string DataFim,
     int    RetencaoDias,
-    bool   IniciarComWindows,
-    string BackupMonitorUrl = "https://sqlbackup-monitor.onrender.com");
+    bool   IniciarComWindows);
 
 internal sealed class ColetorDb
 {
@@ -65,15 +63,13 @@ internal sealed class ColetorDb
         cmd.CommandText = @"
             CREATE TABLE IF NOT EXISTS Config (
                 Id              INTEGER PRIMARY KEY DEFAULT 1,
-                MonitorUrl      TEXT NOT NULL DEFAULT '',
-                Login           TEXT NOT NULL DEFAULT '',
-                Senha           TEXT NOT NULL DEFAULT '',
+                MonitorUrl      TEXT NOT NULL DEFAULT 'https://sqlbackup-monitor.onrender.com',
                 AdminPassword   TEXT NOT NULL DEFAULT '',
                 IntervalMinutos INTEGER NOT NULL DEFAULT 30,
                 DataInicio      TEXT NOT NULL DEFAULT '',
+                DataFim         TEXT NOT NULL DEFAULT '',
                 RetencaoDias    INTEGER NOT NULL DEFAULT 15,
-                IniciarComWindows INTEGER NOT NULL DEFAULT 0,
-                BackupMonitorUrl TEXT NOT NULL DEFAULT 'https://sqlbackup-monitor.onrender.com'
+                IniciarComWindows INTEGER NOT NULL DEFAULT 0
             );
             INSERT INTO Config (Id) VALUES (1) ON CONFLICT DO NOTHING;
 
@@ -104,14 +100,15 @@ internal sealed class ColetorDb
         ";
         cmd.ExecuteNonQuery();
 
-        // Migration: adiciona BackupMonitorUrl se banco já existia sem ela (SQLite não suporta IF NOT EXISTS)
-        try
+        // Migrations para bancos criados em versões anteriores
+        foreach (var migration in new[]
         {
-            using var mig = conn.CreateCommand();
-            mig.CommandText = "ALTER TABLE Config ADD COLUMN BackupMonitorUrl TEXT NOT NULL DEFAULT 'https://sqlbackup-monitor.onrender.com'";
-            mig.ExecuteNonQuery();
+            "ALTER TABLE Config ADD COLUMN DataFim TEXT NOT NULL DEFAULT ''",
+        })
+        {
+            try { using var m = conn.CreateCommand(); m.CommandText = migration; m.ExecuteNonQuery(); }
+            catch { /* coluna já existe */ }
         }
-        catch { /* coluna já existe — ignora */ }
     }
 
     // ── Config ────────────────────────────────────────────────────────────────
@@ -120,17 +117,19 @@ internal sealed class ColetorDb
         using var conn = Abrir();
         using var cmd  = conn.CreateCommand();
         cmd.CommandText = @"
-            SELECT MonitorUrl, Login, Senha, AdminPassword,
-                   IntervalMinutos, DataInicio, RetencaoDias, IniciarComWindows,
-                   BackupMonitorUrl
+            SELECT MonitorUrl, AdminPassword, IntervalMinutos,
+                   DataInicio, DataFim, RetencaoDias, IniciarComWindows
             FROM Config WHERE Id = 1";
         using var r = cmd.ExecuteReader();
-        if (!r.Read()) return new ConfigRecord("", "", "", "", 30, "", 15, false);
+        if (!r.Read()) return new ConfigRecord("https://sqlbackup-monitor.onrender.com", "", 30, "", "", 15, false);
         return new ConfigRecord(
-            r.GetString(0), r.GetString(1), r.GetString(2), r.GetString(3),
-            r.GetInt32(4),  r.GetString(5), r.GetInt32(6),
-            r.GetInt32(7) == 1,
-            r.IsDBNull(8) ? "https://sqlbackup-monitor.onrender.com" : r.GetString(8));
+            r.IsDBNull(0) ? "https://sqlbackup-monitor.onrender.com" : r.GetString(0),
+            r.IsDBNull(1) ? "" : r.GetString(1),
+            r.GetInt32(2),
+            r.IsDBNull(3) ? "" : r.GetString(3),
+            r.IsDBNull(4) ? "" : r.GetString(4),
+            r.GetInt32(5),
+            r.GetInt32(6) == 1);
     }
 
     public void SalvarConfig(ConfigRecord c)
@@ -140,24 +139,20 @@ internal sealed class ColetorDb
         cmd.CommandText = @"
             UPDATE Config SET
                 MonitorUrl        = @url,
-                Login             = @login,
-                Senha             = @senha,
                 AdminPassword     = @adminPw,
                 IntervalMinutos   = @interval,
-                DataInicio        = @data,
+                DataInicio        = @dataIni,
+                DataFim           = @dataFim,
                 RetencaoDias      = @retencao,
-                IniciarComWindows = @startup,
-                BackupMonitorUrl  = @backupUrl
+                IniciarComWindows = @startup
             WHERE Id = 1";
-        cmd.Parameters.AddWithValue("@url",       c.MonitorUrl);
-        cmd.Parameters.AddWithValue("@login",     c.Login);
-        cmd.Parameters.AddWithValue("@senha",     c.Senha);
-        cmd.Parameters.AddWithValue("@adminPw",   c.AdminPassword);
-        cmd.Parameters.AddWithValue("@interval",  c.IntervalMinutos);
-        cmd.Parameters.AddWithValue("@data",      c.DataInicio);
-        cmd.Parameters.AddWithValue("@retencao",  c.RetencaoDias);
-        cmd.Parameters.AddWithValue("@startup",   c.IniciarComWindows ? 1 : 0);
-        cmd.Parameters.AddWithValue("@backupUrl", c.BackupMonitorUrl);
+        cmd.Parameters.AddWithValue("@url",      c.MonitorUrl);
+        cmd.Parameters.AddWithValue("@adminPw",  c.AdminPassword);
+        cmd.Parameters.AddWithValue("@interval", c.IntervalMinutos);
+        cmd.Parameters.AddWithValue("@dataIni",  c.DataInicio);
+        cmd.Parameters.AddWithValue("@dataFim",  c.DataFim);
+        cmd.Parameters.AddWithValue("@retencao", c.RetencaoDias);
+        cmd.Parameters.AddWithValue("@startup",  c.IniciarComWindows ? 1 : 0);
         cmd.ExecuteNonQuery();
     }
 

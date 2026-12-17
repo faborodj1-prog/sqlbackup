@@ -45,8 +45,13 @@ public sealed class XmlSync
 
     public void Sincronizar()
     {
-        var url    = (_cfg["Backup:XmlMonitorUrl"]    ?? "").Trim().TrimEnd('/');
+        // Fallback: se XmlMonitorUrl não configurado, usa o MonitorUrl do backup
+        var url = (_cfg["Backup:XmlMonitorUrl"] ?? "").Trim().TrimEnd('/');
+        if (string.IsNullOrEmpty(url))
+            url = (_cfg["Backup:MonitorUrl"] ?? "").Trim().TrimEnd('/');
         var apiKey = (_cfg["Backup:XmlMonitorApiKey"] ?? "").Trim();
+        if (string.IsNullOrEmpty(apiKey))
+            apiKey = (_cfg["Backup:MonitorApiKey"] ?? "").Trim();
 
         if (string.IsNullOrEmpty(url)) return;
 
@@ -208,7 +213,7 @@ public sealed class XmlSync
         try
         {
             var req = new HttpRequestMessage(HttpMethod.Post, $"{url}/api/xml");
-            req.Headers.Add("X-Xml-Api-Key", apiKey);
+            req.Headers.Add("X-Api-Key", apiKey);
             req.Content = JsonContent.Create(new
             {
                 chave           = p.Chave,
@@ -237,8 +242,8 @@ public sealed class XmlSync
     {
         try
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, $"{url}/api/admin/config");
-            req.Headers.Add("X-Xml-Api-Key", apiKey);
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"{url}/api/xml/config");
+            req.Headers.Add("X-Api-Key", apiKey);
             var resp = _http.Send(req);
             if (!resp.IsSuccessStatusCode) return;
 
