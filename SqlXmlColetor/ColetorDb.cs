@@ -430,4 +430,32 @@ internal sealed class ColetorDb
         while (r.Read()) result.Add(r.GetString(0));
         return result;
     }
+
+    // ── Sincronização de clientes vindos do monitor ───────────────────────────
+    public int SincronizarClientesExternos(IEnumerable<(string Cnpj, string Nome)> externos)
+    {
+        var cfg  = LerConfig();
+        int novos = 0;
+        using var conn = Abrir();
+        foreach (var (cnpj, nome) in externos)
+        {
+            using var c1 = conn.CreateCommand();
+            c1.CommandText = "INSERT INTO Clientes (CNPJ, Nome, QtdXmls) VALUES (@c, @n, 0) ON CONFLICT(CNPJ) DO NOTHING";
+            c1.Parameters.AddWithValue("@c", cnpj);
+            c1.Parameters.AddWithValue("@n", nome);
+            c1.ExecuteNonQuery();
+
+            using var c2 = conn.CreateCommand();
+            c2.CommandText = @"INSERT INTO ClienteConfig (CNPJ, DataInicio, DataFim, RetencaoDias, IntervalMinutos)
+                               VALUES (@c, @ini, '', @ret, @interval)
+                               ON CONFLICT(CNPJ) DO NOTHING";
+            c2.Parameters.AddWithValue("@c",        cnpj);
+            c2.Parameters.AddWithValue("@ini",      cfg.DataInicio);
+            c2.Parameters.AddWithValue("@ret",      cfg.RetencaoDias);
+            c2.Parameters.AddWithValue("@interval", cfg.IntervalMinutos);
+            int inserted = c2.ExecuteNonQuery();
+            if (inserted > 0) novos++;
+        }
+        return novos;
+    }
 }

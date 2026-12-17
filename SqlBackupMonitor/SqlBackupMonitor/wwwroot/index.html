@@ -366,6 +366,16 @@
   .admin-msg.info { background:rgba(96,165,250,.1); border:1px solid rgba(96,165,250,.3); color:#60a5fa;     display:block; }
   .admin-msg.warn { background:rgba(251,191,36,.1); border:1px solid rgba(251,191,36,.3); color:#fbbf24;    display:block; }
 
+  /* ── XML FISCAL ── */
+  .badge-nfce { font-size:10px;padding:2px 7px;border-radius:12px;font-weight:700;background:rgba(96,165,250,.15);color:#60a5fa;white-space:nowrap; }
+  .badge-nfe  { font-size:10px;padding:2px 7px;border-radius:12px;font-weight:700;background:rgba(129,140,248,.15);color:#818cf8;white-space:nowrap; }
+  .badge-aut  { font-size:10px;padding:2px 7px;border-radius:12px;font-weight:700;background:rgba(16,185,129,.15);color:#10b981;white-space:nowrap; }
+  .badge-can  { font-size:10px;padding:2px 7px;border-radius:12px;font-weight:700;background:rgba(248,113,113,.15);color:#f87171;white-space:nowrap; }
+  .xml-pag    { display:flex;gap:8px;padding:12px 18px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--border); }
+  .xml-pag span { font-size:11px;color:var(--muted); }
+  .fg input[type=password] { background:var(--bg);border:1px solid var(--border2);color:var(--text);font-family:var(--mono);font-size:12px;padding:5px 10px;border-radius:4px;outline:none;height:30px;width:140px;transition:border-color .2s; }
+  .fg input[type=password]:focus { border-color:var(--accent); }
+
   /* ── CARD BODY — seções adicionais ── */
   .card-section-title { font-size:8px; color:var(--muted); font-weight:700; letter-spacing:1px;
     text-transform:uppercase; margin:10px 0 4px; opacity:.6; }
@@ -527,6 +537,67 @@
           </tbody>
         </table>
       </div>
+    </div>
+  </section>
+
+  <!-- HISTÓRICO XMLs FISCAIS -->
+  <section>
+    <div class="section-title">Histórico de XMLs Fiscais</div>
+    <div class="table-container" id="xmlTableContainer">
+      <div class="table-toolbar">
+        <div class="fg">
+          <label>Tipo</label>
+          <select id="xFiltroTipo" onchange="carregarXmls()">
+            <option value="">NF-e + NFC-e</option>
+            <option value="NFC-e">🧾 NFC-e</option>
+            <option value="NF-e">📄 NF-e</option>
+          </select>
+        </div>
+        <div class="fg">
+          <label>Status</label>
+          <select id="xFiltroStatus" onchange="carregarXmls()">
+            <option value="">Todos</option>
+            <option value="Autorizado">✅ Autorizado</option>
+            <option value="Cancelado">❌ Cancelado</option>
+          </select>
+        </div>
+        <div class="fg">
+          <label>De</label>
+          <input type="date" id="xDe" onchange="carregarXmls()"/>
+        </div>
+        <div class="fg">
+          <label>Até</label>
+          <input type="date" id="xAte" onchange="carregarXmls()"/>
+        </div>
+        <div class="fg">
+          <label>Cliente / CNPJ</label>
+          <input type="text" id="xBusca" placeholder="nome ou CNPJ..." oninput="carregarXmls()"/>
+        </div>
+        <div class="fg">
+          <label>Registros</label>
+          <select id="xLimit" onchange="carregarXmls()">
+            <option value="50">50</option>
+            <option value="100" selected>100</option>
+            <option value="500">500</option>
+          </select>
+        </div>
+        <div class="fg" title="Preencha se o monitor exigir senha admin">
+          <label>Senha Admin</label>
+          <input type="password" id="xSenha" placeholder="admin password" oninput="salvarXSenha();carregarXmls()"/>
+        </div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr>
+            <th>Data Emissão</th><th>Tipo</th><th>Cliente</th>
+            <th>CNPJ</th><th>Nº</th><th>Status</th>
+          </tr></thead>
+          <tbody id="tabelaXmls">
+            <tr><td colspan="6" class="loader">Aguardando carregamento...</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="xml-pag" id="xmlPaginacao"></div>
     </div>
   </section>
 </main>
@@ -1744,6 +1815,8 @@ async function carregarTudo() {
   await carregarHistorico();
   await carregarConfigsAll();
   carregarResumo();
+  _carregarXSenha();
+  carregarXmls();
 }
 
 carregarTudo();
@@ -2281,6 +2354,114 @@ function mostrarAppMsg(txt, tipo) {
   el.textContent = txt;
   el.className   = 'admin-msg ' + tipo;
   setTimeout(() => { el.className = 'admin-msg'; el.textContent = ''; }, 5000);
+}
+
+// ════════════════════════════════════════════════════════════
+// HISTÓRICO DE XMLs FISCAIS
+// ════════════════════════════════════════════════════════════
+let _xmlPagAtual = 1;
+let _xmlTotal    = 0;
+
+function salvarXSenha() {
+  try { localStorage.setItem('xSenha', document.getElementById('xSenha').value); } catch(e) {}
+}
+
+function _carregarXSenha() {
+  try {
+    const v = localStorage.getItem('xSenha') || '';
+    document.getElementById('xSenha').value = v;
+  } catch(e) {}
+}
+
+async function carregarXmls(pagina) {
+  _xmlPagAtual = pagina || 1;
+  const tipo   = document.getElementById('xFiltroTipo').value;
+  const status = document.getElementById('xFiltroStatus').value;
+  const de     = document.getElementById('xDe').value;
+  const ate    = document.getElementById('xAte').value;
+  const busca  = (document.getElementById('xBusca').value || '').trim();
+  const limit  = document.getElementById('xLimit').value;
+  const senha  = document.getElementById('xSenha').value;
+
+  const tbody = document.getElementById('tabelaXmls');
+  tbody.innerHTML = `<tr><td colspan="6" class="loader"><div class="spin"></div> Carregando...</td></tr>`;
+  document.getElementById('xmlPaginacao').innerHTML = '';
+
+  try {
+    let url = `/api/xmls?pagina=${_xmlPagAtual}&limit=${limit}`;
+    if (tipo)   url += `&tipo=${encodeURIComponent(tipo)}`;
+    if (status) url += `&status=${encodeURIComponent(status)}`;
+    if (de)     url += `&de=${encodeURIComponent(de)}`;
+    if (ate)    url += `&ate=${encodeURIComponent(ate)}`;
+    if (busca)  url += `&busca=${encodeURIComponent(busca)}`;
+
+    const headers = {};
+    if (senha) headers['X-Admin-Password'] = senha;
+
+    const resp = await fetch(url, { headers });
+    if (resp.status === 401) {
+      tbody.innerHTML = `<tr><td colspan="6" class="loader" style="color:var(--erro)">🔐 Acesso negado — informe a senha admin no campo acima.</td></tr>`;
+      return;
+    }
+    const data  = await resp.json();
+    const items = Array.isArray(data) ? data : (data.items ?? []);
+    _xmlTotal   = data.total ?? items.length;
+    const pags  = data.paginas ?? 1;
+    renderXmls(items);
+    renderXmlPaginacao(pags);
+  } catch(e) {
+    tbody.innerHTML = `<tr><td colspan="6" class="loader" style="color:var(--erro)">Erro: ${e.message}</td></tr>`;
+  }
+}
+
+function _fmtCnpj(s) {
+  if (!s) return '—';
+  s = s.replace(/\D/g,'');
+  if (s.length !== 14) return s || '—';
+  return s.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5');
+}
+
+function renderXmls(items) {
+  const tbody = document.getElementById('tabelaXmls');
+  if (!items.length) {
+    tbody.innerHTML = `<tr><td colspan="6" class="loader">Nenhum XML encontrado para os filtros selecionados.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = items.map(x => {
+    const tipo   = (x.Tipo       || x.tipo       || '').trim();
+    const status = (x.Status     || x.status     || '').trim();
+    const nome   = x.ClienteNome || x.clienteNome || '—';
+    const cnpj   = x.ClienteCNPJ || x.clienteCNPJ || '';
+    const num    = x.Numero      ?? x.numero      ?? '—';
+    const data   = x.DataEmissao || x.dataEmissao || '';
+    const tipoBadge   = tipo === 'NFC-e'
+      ? `<span class="badge-nfce">🧾 NFC-e</span>`
+      : `<span class="badge-nfe">📄 NF-e</span>`;
+    const statusBadge = status === 'Cancelado'
+      ? `<span class="badge-can">Cancelado</span>`
+      : `<span class="badge-aut">Autorizado</span>`;
+    const dtFmt = data
+      ? new Date(data).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric'})
+      : '—';
+    return `<tr>
+      <td class="muted">${dtFmt}</td>
+      <td>${tipoBadge}</td>
+      <td><strong>${nome}</strong></td>
+      <td class="muted" style="font-size:11px">${_fmtCnpj(cnpj)}</td>
+      <td class="muted" style="font-size:11px;text-align:right">${num}</td>
+      <td>${statusBadge}</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderXmlPaginacao(paginas) {
+  const el   = document.getElementById('xmlPaginacao');
+  const info = `<span>${_xmlTotal} registro${_xmlTotal!==1?'s':''}</span>`;
+  if (paginas <= 1) { el.innerHTML = info; return; }
+  let html = `${info}<span style="margin:0 4px">— pág. ${_xmlPagAtual}/${paginas}</span>`;
+  if (_xmlPagAtual > 1)       html += `<button class="btn-clear"   onclick="carregarXmls(${_xmlPagAtual-1})">◀ Ant</button>`;
+  if (_xmlPagAtual < paginas) html += `<button class="btn-refresh" onclick="carregarXmls(${_xmlPagAtual+1})">Próx ▶</button>`;
+  el.innerHTML = html;
 }
 </script>
 </body>

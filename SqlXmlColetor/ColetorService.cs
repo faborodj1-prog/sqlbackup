@@ -54,8 +54,10 @@ internal sealed class ColetorService : IDisposable
         if (string.IsNullOrWhiteSpace(cfg.MonitorUrl) || string.IsNullOrWhiteSpace(cfg.AdminPassword))
             throw new InvalidOperationException("Configure a URL e o Admin Password do monitor.");
 
-        var url   = cfg.MonitorUrl.TrimEnd('/');
-        int total = 0;
+        var url      = cfg.MonitorUrl.TrimEnd('/');
+        // Normaliza para dígitos — o monitor armazena CNPJ sem formatação
+        var cnpjNorm = new string(cnpj.Where(char.IsDigit).ToArray());
+        int total    = 0;
 
         var meses = new List<(int mes, int ano)>();
         var cur   = new DateTime(dataInicio.Year, dataInicio.Month, 1);
@@ -68,7 +70,7 @@ internal sealed class ColetorService : IDisposable
             while (true)
             {
                 using var req = new HttpRequestMessage(HttpMethod.Get,
-                    $"{url}/api/xmls?mes={mes}&ano={ano}&pagina={pagina}");
+                    $"{url}/api/xmls?mes={mes}&ano={ano}&pagina={pagina}&cnpj={Uri.EscapeDataString(cnpjNorm)}");
                 req.Headers.Add("X-Admin-Password", cfg.AdminPassword);
                 var resp = await _http.SendAsync(req);
                 if (!resp.IsSuccessStatusCode) break;
@@ -82,7 +84,9 @@ internal sealed class ColetorService : IDisposable
                 foreach (var item in items)
                 {
                     var itemCnpj = item.TryGetString("ClienteCNPJ") ?? item.TryGetString("clienteCNPJ") ?? "";
-                    if (!string.Equals(itemCnpj, cnpj, StringComparison.Ordinal)) continue;
+                    // Compara ambos normalizados (dígitos) — o monitor armazena sem formatação
+                    var itemCnpjNorm = new string(itemCnpj.Where(char.IsDigit).ToArray());
+                    if (!string.Equals(itemCnpjNorm, cnpjNorm, StringComparison.Ordinal)) continue;
 
                     var chave = item.TryGetString("Chave") ?? item.TryGetString("chave");
                     if (string.IsNullOrEmpty(chave)) continue;
@@ -358,11 +362,36 @@ internal sealed class ColetorService : IDisposable
         try
         {
             using var req = new HttpRequestMessage(HttpMethod.Get, $"{url.TrimEnd('/')}/api/xmls?pagina=1&mes=1&ano=2020");
-            req.Headers.Add("X-Admin-Password", adminPw);
+            if (!string.IsNullOrEmpty(adminPw))
+                req.Headers.Add("X-Admin-Password", adminPw);
             var resp = await _http.SendAsync(req);
             return resp.IsSuccessStatusCode;
         }
         catch { return false; }
+    }
+
+    public async Task<List<(string Cnpj, string Nome)>> BuscarClientesMonitorAsync(string url, string adminPw)
+    {
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"{url.TrimEnd('/')}/api/xml/clientes");
+            if (!string.IsNullOrEmpty(adminPw))
+                req.Headers.Add("X-Admin-Password", adminPw);
+            var resp = await _http.SendAsync(req);
+            if (!resp.IsSuccessStatusCode) return [];
+            var json = await resp.Content.ReadAsStringAsync();
+            using var doc  = System.Text.Json.JsonDocument.Parse(json);
+            var list = new List<(string, string)>();
+            foreach (var item in doc.RootElement.EnumerateArray())
+            {
+                var cnpj = item.TryGetString("cnpj") ?? "";
+                var nome = item.TryGetString("nome") ?? "";
+                if (!string.IsNullOrEmpty(cnpj))
+                    list.Add((cnpj, nome));
+            }
+            return list;
+        }
+        catch { return []; }
     }
 
     public void Dispose() => _timer.Dispose();

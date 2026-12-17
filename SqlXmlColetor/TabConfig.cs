@@ -312,6 +312,8 @@ internal sealed class TabConfig : UserControl
             MessageBox.Show("Configurações salvas!", "Salvo", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
+    public Action? ClientesSincronizados { get; set; }
+
     private async Task TestarConexao()
     {
         _lblResult.ForeColor = Color.Gray;
@@ -319,9 +321,29 @@ internal sealed class TabConfig : UserControl
         _btnTestar.Enabled   = false;
         try
         {
-            var ok = await _svc.TestarConexaoAsync(_txtUrl.Text.Trim(), _txtAdminPw.Text);
-            _lblResult.ForeColor = ok ? Color.FromArgb(16, 185, 129) : Color.FromArgb(220, 38, 38);
-            _lblResult.Text      = ok ? "Conexao OK" : "Falha — verifique URL e Admin Password";
+            var url = _txtUrl.Text.Trim();
+            var pw  = _txtAdminPw.Text;
+            var ok  = await _svc.TestarConexaoAsync(url, pw);
+            if (!ok)
+            {
+                _lblResult.ForeColor = Color.FromArgb(220, 38, 38);
+                _lblResult.Text      = "Falha — verifique URL e Admin Password";
+                return;
+            }
+
+            _lblResult.ForeColor = Color.Gray;
+            _lblResult.Text      = "Conexão OK — importando clientes...";
+
+            var clientes = await _svc.BuscarClientesMonitorAsync(url, pw);
+            int novos    = clientes.Count > 0 ? _db.SincronizarClientesExternos(clientes) : 0;
+
+            _lblResult.ForeColor = Color.FromArgb(16, 185, 129);
+            _lblResult.Text = clientes.Count > 0
+                ? $"Conexão OK — {clientes.Count} cliente{(clientes.Count != 1 ? "s" : "")} no monitor, {novos} novo{(novos != 1 ? "s" : "")} importado{(novos != 1 ? "s" : "")}"
+                : "Conexão OK";
+
+            if (novos > 0)
+                ClientesSincronizados?.Invoke();
         }
         finally { _btnTestar.Enabled = true; }
     }

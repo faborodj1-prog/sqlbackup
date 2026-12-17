@@ -36,12 +36,19 @@ if ($waited -ge 60) {
     Write-Log "Servico parado apos ${waited}s."
 }
 
-# Mata qualquer instancia manual do Worker que ainda esteja rodando
+# Mata qualquer instancia do Worker ainda rodando (manual ou servico)
 $procs = Get-Process -Name "SqlBackupWorker" -ErrorAction SilentlyContinue
 if ($procs) {
-    Write-Log "Encerrando $($procs.Count) instancia(s) manual(is) do SqlBackupWorker..."
+    Write-Log "Encerrando $($procs.Count) instancia(s) do SqlBackupWorker..."
     $procs | Stop-Process -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Seconds 2
+    # Aguarda ate 10s para o SO liberar o handle do arquivo
+    $t = 0
+    while ($t -lt 10) {
+        Start-Sleep -Seconds 1
+        $t++
+        if (-not (Get-Process -Name "SqlBackupWorker" -ErrorAction SilentlyContinue)) { break }
+    }
+    Write-Log "Processos encerrados apos ${t}s."
 }
 
 # 2. Verifica pasta update\
@@ -56,12 +63,37 @@ $preservar = @("appsettings.json", "sqlbackup_controle.db", "update.log")
 Write-Log "Copiando arquivos de $UpdateDir para $BaseDir..."
 $copiados = 0
 Get-ChildItem $UpdateDir -File | Where-Object { $_.Name -notin $preservar } | ForEach-Object {
-    try {
-        Copy-Item $_.FullName (Join-Path $BaseDir $_.Name) -Force
-        Write-Log "  OK: $($_.Name)"
-        $copiados++
-    } catch {
-        Write-Log "  ERRO ao copiar $($_.Name): $_"
+    $src      = $_.FullName
+    $dest     = Join-Path $BaseDir $_.Name
+    $fileName = $_.Name
+    $ok       = $false
+
+    # Tentativa com retry: até 60s aguardando o SO liberar o handle
+    for ($r = 1; $r -le 30; $r++) {
+        try {
+            Copy-Item $src $dest -Force -ErrorAction Stop
+            Write-Log "  OK: $fileName$(if ($r -gt 1) { " (tentativa $r)" })"
+            $copiados++
+            $ok = $true
+            break
+        } catch {
+            if ($r -eq 30) {
+                # Tentativa final: rename + copy (funciona se o handle nao for exclusivo)
+                try {
+                    $old = $dest + ".old"
+                    if (Test-Path $old) { Remove-Item $old -Force -ErrorAction SilentlyContinue }
+                    Rename-Item $dest $old -ErrorAction Stop
+                    Copy-Item $src $dest -Force -ErrorAction Stop
+                    Write-Log "  OK (via rename): $fileName"
+                    $copiados++
+                    $ok = $true
+                } catch {
+                    Write-Log "  ERRO ao copiar ${fileName}: $($_.Exception.Message)"
+                }
+            } else {
+                Start-Sleep -Seconds 2
+            }
+        }
     }
 }
 Write-Log "$copiados arquivo(s) copiado(s)."

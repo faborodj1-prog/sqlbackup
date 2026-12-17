@@ -179,7 +179,10 @@ namespace SqlBackupWorker
             // XmlSyncAtivo = false desativa explicitamente; se ausente, usa comportamento legado (URL vazia = pula)
             if (bool.TryParse(_cfg["Backup:XmlSyncAtivo"], out var ativo) && !ativo) return;
 
-            var xmlUrl = _cfg["Backup:XmlMonitorUrl"] ?? "";
+            // Verifica se há alguma URL configurada (XmlMonitorUrl ou fallback MonitorUrl)
+            var xmlUrl = (_cfg["Backup:XmlMonitorUrl"] ?? "").Trim();
+            if (string.IsNullOrEmpty(xmlUrl))
+                xmlUrl = (_cfg["Backup:MonitorUrl"] ?? "").Trim();
             if (string.IsNullOrWhiteSpace(xmlUrl)) return;
 
             _ultimoXmlSync = DateTime.Now;
@@ -395,7 +398,10 @@ namespace SqlBackupWorker
                     WorkingDirectory = _baseDir
                 });
 
-                _lifetime.StopApplication();
+                // Aguarda 2s para o updater iniciar e então força saída imediata
+                // Isso libera o handle do SqlBackupWorker.exe para o updater copiar o novo exe
+                await Task.Delay(2000);
+                Environment.Exit(0);
             }
             catch (Exception ex)
             {

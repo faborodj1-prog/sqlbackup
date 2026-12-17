@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -7,12 +7,12 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>SqlBackup</AssemblyName>
     <RootNamespace>SqlBackup</RootNamespace>
-    <Version>2.0.0.8</Version>
+    <Version>2.0.0.9</Version>
     <AssemblyVersion>2.0.0.6</AssemblyVersion>
     <FileVersion>2.0.0.6</FileVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
 
-    <!-- Publicação: single-file, self-contained, x86 -->
+    <!-- PublicaÃ§Ã£o: single-file, self-contained, x86 -->
     <RuntimeIdentifier>win-x86</RuntimeIdentifier>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
@@ -36,3 +36,4 @@
   </ItemGroup>
 
 </Project>
+

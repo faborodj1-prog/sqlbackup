@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk.Worker">
+﻿<Project Sdk="Microsoft.NET.Sdk.Worker">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -7,17 +7,17 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>SqlBackupWorker</RootNamespace>
     <AssemblyName>SqlBackupWorker</AssemblyName>
-    <Version>2.0.0.8</Version>
+    <Version>2.0.0.9</Version>
     <AssemblyVersion>2.0.0.6</AssemblyVersion>
     <FileVersion>2.0.0.6</FileVersion>
 
-    <!-- Publicação: single-file, self-contained, x86 -->
+    <!-- PublicaÃ§Ã£o: single-file, self-contained, x86 -->
     <RuntimeIdentifier>win-x86</RuntimeIdentifier>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <PublishReadyToRun>true</PublishReadyToRun>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-    <!-- Necessário para SQLite nativo funcionar em single-file -->
+    <!-- NecessÃ¡rio para SQLite nativo funcionar em single-file -->
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
 
@@ -40,3 +40,4 @@
   </ItemGroup>
 
 </Project>
+

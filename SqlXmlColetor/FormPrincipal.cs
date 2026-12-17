@@ -32,6 +32,11 @@ public sealed class FormPrincipal : Form
         _tabClientes = new TabClientes(_db, _svc);
         _tabDocs     = new TabDocumentos(_db);
         _tabConfig   = new TabConfig(_db, _svc);
+        _tabConfig.ClientesSincronizados = () =>
+        {
+            if (InvokeRequired) Invoke(() => _tabClientes.Recarregar());
+            else _tabClientes.Recarregar();
+        };
 
         // ── Tray icon ────────────────────────────────────────────────────────
         _tray = new NotifyIcon
