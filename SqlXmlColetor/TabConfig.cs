@@ -12,6 +12,7 @@ internal sealed class TabConfig : UserControl
     private readonly TextBox _txtLogin        = new();
     private readonly TextBox _txtSenha        = new();
     private readonly TextBox _txtAdminPw      = new();
+    private readonly TextBox _txtBackupMonitorUrl = new();
     private readonly Button  _btnTestar       = new();
     private readonly Label   _lblTesteResult  = new();
 
@@ -57,6 +58,7 @@ internal sealed class TabConfig : UserControl
         pnl.Controls.Add(CriarLinha("Login (contador):",         LBL, CriarTxt(_txtLogin,  FLD)));
         pnl.Controls.Add(CriarLinha("Senha:",                    LBL, CriarPw(_txtSenha,   FLD)));
         pnl.Controls.Add(CriarLinha("Admin Password (opcional):",LBL, CriarPw(_txtAdminPw, FLD, "Para ajustar retenção no servidor Render")));
+        pnl.Controls.Add(CriarLinha("SqlBackup Monitor (auto-update):", LBL, CriarTxt(_txtBackupMonitorUrl, FLD, "https://sqlbackup-monitor.onrender.com")));
 
         // Botão testar
         _btnTestar.Text      = "Testar Conexão";
@@ -202,7 +204,8 @@ internal sealed class TabConfig : UserControl
         _txtUrl.Text         = c.MonitorUrl;
         _txtLogin.Text       = c.Login;
         _txtSenha.Text       = c.Senha;
-        _txtAdminPw.Text     = c.AdminPassword;
+        _txtAdminPw.Text         = c.AdminPassword;
+        _txtBackupMonitorUrl.Text = c.BackupMonitorUrl;
         _numInterval.Value   = Math.Max(5, Math.Min(1440, c.IntervalMinutos));
         _txtDataInicio.Text  = c.DataInicio;
         _numRetencao.Value   = Math.Max(1, Math.Min(3650, c.RetencaoDias));
@@ -220,7 +223,8 @@ internal sealed class TabConfig : UserControl
             IntervalMinutos:   (int)_numInterval.Value,
             DataInicio:        _txtDataInicio.Text.Trim(),
             RetencaoDias:      (int)_numRetencao.Value,
-            IniciarComWindows: _chkStartup.Checked);
+            IniciarComWindows: _chkStartup.Checked,
+            BackupMonitorUrl:  _txtBackupMonitorUrl.Text.Trim());
         _db.SalvarConfig(c);
 
         AtualizarStartup(c.IniciarComWindows);

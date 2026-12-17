@@ -270,7 +270,9 @@ internal sealed class ColetorService : IDisposable
         try
         {
             var versaoLocal = LerVersaoLocal();
-            var url  = cfg.MonitorUrl.TrimEnd('/');
+            // Usa o SqlBackupMonitor (já existente) — não o SqlXmlMonitor
+            var url  = cfg.BackupMonitorUrl.TrimEnd('/');
+            if (string.IsNullOrWhiteSpace(url)) return;
             var resp = await _http.GetAsync($"{url}/api/versao-coletor");
             if (!resp.IsSuccessStatusCode) return;
 
