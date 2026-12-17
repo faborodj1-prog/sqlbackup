@@ -18,6 +18,8 @@ internal sealed class TabConfig : UserControl
     private readonly DateTimePicker _dtpDataInicio = new();
     private readonly DateTimePicker _dtpDataFim    = new();
     private readonly NumericUpDown  _numRetencao   = new();
+    private readonly TextBox        _txtPasta      = new();
+    private readonly Button         _btnPasta      = new();
 
     // Sistema
     private readonly CheckBox _chkStartup = new();
@@ -106,6 +108,42 @@ internal sealed class TabConfig : UserControl
         };
         rowFim.Controls.Add(lblFimHint);
         pnl.Controls.Add(rowFim);
+
+        // Pasta de destino dos XMLs em disco
+        _txtPasta.Width       = FLD - 36;
+        _txtPasta.Font        = new Font("Segoe UI", 9f);
+        _txtPasta.PlaceholderText = "Vazio = salvar apenas no banco local";
+        _btnPasta.Text        = "...";
+        _btnPasta.Width       = 30;
+        _btnPasta.Height      = 26;
+        _btnPasta.FlatStyle   = FlatStyle.Flat;
+        _btnPasta.BackColor   = Color.FromArgb(226, 232, 240);
+        _btnPasta.Font        = new Font("Segoe UI", 9f, FontStyle.Bold);
+        _btnPasta.Margin      = new Padding(2, 0, 0, 0);
+        _btnPasta.Click      += (_, _) =>
+        {
+            using var dlg = new FolderBrowserDialog
+            {
+                Description         = "Selecione a pasta onde os XMLs serão salvos",
+                UseDescriptionForTitle = true,
+                SelectedPath        = _txtPasta.Text,
+                ShowNewFolderButton = true,
+            };
+            if (dlg.ShowDialog() == DialogResult.OK)
+                _txtPasta.Text = dlg.SelectedPath;
+        };
+        var rowPasta = CriarLinha("Pasta destino dos XMLs:", LBL, _txtPasta);
+        rowPasta.Controls.Add(_btnPasta);
+        pnl.Controls.Add(rowPasta);
+
+        pnl.Controls.Add(new Label
+        {
+            Text      = "Estrutura: {Pasta}\\{CNPJ}\\{NFC-e|NF-e}\\{AAAA-MM}\\{chave}.xml",
+            AutoSize  = true,
+            ForeColor = Color.FromArgb(100, 116, 139),
+            Font      = new Font("Segoe UI", 8.5f, FontStyle.Italic),
+            Margin    = new Padding(LBL, 0, 0, 10),
+        });
 
         _numRetencao.Minimum = 1; _numRetencao.Maximum = 3650; _numRetencao.Value = 15; _numRetencao.Width = 80;
         pnl.Controls.Add(CriarLinha("Dias para apagar XMLs do banco online:", LBL, _numRetencao));
@@ -243,6 +281,7 @@ internal sealed class TabConfig : UserControl
         }
 
         _numRetencao.Value  = Math.Max(1, Math.Min(3650, c.RetencaoDias));
+        _txtPasta.Text      = c.PastaDestino;
         _chkStartup.Checked = c.IniciarComWindows;
         _lblDbPath.Text     = $"Banco local: {_db.DbPath}";
     }
@@ -256,7 +295,8 @@ internal sealed class TabConfig : UserControl
             DataInicio:        _dtpDataInicio.Value.ToString("yyyy-MM-dd"),
             DataFim:           _dtpDataFim.Checked ? _dtpDataFim.Value.ToString("yyyy-MM-dd") : "",
             RetencaoDias:      (int)_numRetencao.Value,
-            IniciarComWindows: _chkStartup.Checked);
+            IniciarComWindows: _chkStartup.Checked,
+            PastaDestino:      _txtPasta.Text.Trim());
         _db.SalvarConfig(c);
 
         AtualizarStartup(c.IniciarComWindows);

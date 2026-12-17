@@ -28,7 +28,8 @@ internal record ConfigRecord(
     string DataInicio,
     string DataFim,
     int    RetencaoDias,
-    bool   IniciarComWindows);
+    bool   IniciarComWindows,
+    string PastaDestino = "");
 
 internal sealed class ColetorDb
 {
@@ -69,7 +70,8 @@ internal sealed class ColetorDb
                 DataInicio      TEXT NOT NULL DEFAULT '',
                 DataFim         TEXT NOT NULL DEFAULT '',
                 RetencaoDias    INTEGER NOT NULL DEFAULT 15,
-                IniciarComWindows INTEGER NOT NULL DEFAULT 0
+                IniciarComWindows INTEGER NOT NULL DEFAULT 0,
+                PastaDestino    TEXT NOT NULL DEFAULT ''
             );
             INSERT INTO Config (Id) VALUES (1) ON CONFLICT DO NOTHING;
 
@@ -104,6 +106,7 @@ internal sealed class ColetorDb
         foreach (var migration in new[]
         {
             "ALTER TABLE Config ADD COLUMN DataFim TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE Config ADD COLUMN PastaDestino TEXT NOT NULL DEFAULT ''",
         })
         {
             try { using var m = conn.CreateCommand(); m.CommandText = migration; m.ExecuteNonQuery(); }
@@ -118,10 +121,10 @@ internal sealed class ColetorDb
         using var cmd  = conn.CreateCommand();
         cmd.CommandText = @"
             SELECT MonitorUrl, AdminPassword, IntervalMinutos,
-                   DataInicio, DataFim, RetencaoDias, IniciarComWindows
+                   DataInicio, DataFim, RetencaoDias, IniciarComWindows, PastaDestino
             FROM Config WHERE Id = 1";
         using var r = cmd.ExecuteReader();
-        if (!r.Read()) return new ConfigRecord("https://sqlbackup-monitor.onrender.com", "", 30, "", "", 15, false);
+        if (!r.Read()) return new ConfigRecord("https://sqlbackup-monitor.onrender.com", "", 30, "", "", 15, false, "");
         return new ConfigRecord(
             r.IsDBNull(0) ? "https://sqlbackup-monitor.onrender.com" : r.GetString(0),
             r.IsDBNull(1) ? "" : r.GetString(1),
@@ -129,7 +132,8 @@ internal sealed class ColetorDb
             r.IsDBNull(3) ? "" : r.GetString(3),
             r.IsDBNull(4) ? "" : r.GetString(4),
             r.GetInt32(5),
-            r.GetInt32(6) == 1);
+            r.GetInt32(6) == 1,
+            r.IsDBNull(7) ? "" : r.GetString(7));
     }
 
     public void SalvarConfig(ConfigRecord c)
@@ -144,7 +148,8 @@ internal sealed class ColetorDb
                 DataInicio        = @dataIni,
                 DataFim           = @dataFim,
                 RetencaoDias      = @retencao,
-                IniciarComWindows = @startup
+                IniciarComWindows = @startup,
+                PastaDestino      = @pasta
             WHERE Id = 1";
         cmd.Parameters.AddWithValue("@url",      c.MonitorUrl);
         cmd.Parameters.AddWithValue("@adminPw",  c.AdminPassword);
@@ -153,6 +158,7 @@ internal sealed class ColetorDb
         cmd.Parameters.AddWithValue("@dataFim",  c.DataFim);
         cmd.Parameters.AddWithValue("@retencao", c.RetencaoDias);
         cmd.Parameters.AddWithValue("@startup",  c.IniciarComWindows ? 1 : 0);
+        cmd.Parameters.AddWithValue("@pasta",    c.PastaDestino);
         cmd.ExecuteNonQuery();
     }
 

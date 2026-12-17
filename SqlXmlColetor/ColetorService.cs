@@ -168,6 +168,7 @@ internal sealed class ColetorService : IDisposable
                         DateTime.Now.ToString("s"),
                         DateTime.Now.ToString("s"));
                     _db.UpsertXml(rec);
+                    SalvarXmlEmDisco(cfg.PastaDestino, rec);
                     total++;
                 }
 
@@ -176,6 +177,33 @@ internal sealed class ColetorService : IDisposable
             }
         }
         return total;
+    }
+
+    private static void SalvarXmlEmDisco(string pasta, XmlRecord rec)
+    {
+        if (string.IsNullOrWhiteSpace(pasta)) return;
+        var xml = rec.XmlAutorizado ?? rec.XmlCancelamento;
+        if (string.IsNullOrWhiteSpace(xml)) return;
+
+        try
+        {
+            // {Pasta}\{CNPJ}\{Tipo}\{AAAA-MM}\{chave}.xml
+            var mesAno = string.Empty;
+            if (!string.IsNullOrEmpty(rec.DataEmissao) && DateTime.TryParse(rec.DataEmissao, out var dt))
+                mesAno = dt.ToString("yyyy-MM");
+            else
+                mesAno = DateTime.Today.ToString("yyyy-MM");
+
+            var cnpj = string.IsNullOrWhiteSpace(rec.ClienteCNPJ) ? "SEM_CNPJ" : rec.ClienteCNPJ;
+            var tipo = string.IsNullOrWhiteSpace(rec.Tipo) ? "NFC-e" : rec.Tipo;
+            var dir  = Path.Combine(pasta, cnpj, tipo, mesAno);
+            Directory.CreateDirectory(dir);
+
+            var path = Path.Combine(dir, rec.Chave + ".xml");
+            if (!File.Exists(path))
+                File.WriteAllText(path, xml, System.Text.Encoding.UTF8);
+        }
+        catch { /* ignora — não crítico */ }
     }
 
     private async Task AtualizarRetencaoRenderAsync(ConfigRecord cfg)
