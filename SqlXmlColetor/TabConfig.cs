@@ -125,11 +125,10 @@ internal sealed class TabConfig : UserControl
             using var dlg = new FolderBrowserDialog
             {
                 Description         = "Selecione a pasta onde os XMLs serão salvos",
-                UseDescriptionForTitle = true,
-                SelectedPath        = _txtPasta.Text,
                 ShowNewFolderButton = true,
+                SelectedPath        = _txtPasta.Text,
             };
-            if (dlg.ShowDialog() == DialogResult.OK)
+            if (dlg.ShowDialog(FindForm()) == DialogResult.OK)
                 _txtPasta.Text = dlg.SelectedPath;
         };
         var rowPasta = CriarLinha("Pasta destino dos XMLs:", LBL, _txtPasta);
