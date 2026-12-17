@@ -69,16 +69,15 @@ namespace SqlBackupConfig
                 Margin    = new Padding(0, 4, 0, 4),
             };
             btnBrowse.FlatAppearance.BorderSize = 0;
-            btnBrowse.Click += (_, _) =>
+            btnBrowse.Click += async (_, _) =>
             {
-                using var dlg = new FolderBrowserDialog
+                btnBrowse.Enabled = false;
+                try
                 {
-                    Description        = "Selecione a pasta base de backup",
-                    SelectedPath       = txtPastaBase.Text,
-                    AutoUpgradeEnabled = false,
-                };
-                if (dlg.ShowDialog(FindForm()) == DialogResult.OK)
-                    txtPastaBase.Text = dlg.SelectedPath;
+                    var r = await PickFolderAsync(txtPastaBase.Text, FindForm()?.Handle ?? IntPtr.Zero);
+                    if (r != null) txtPastaBase.Text = r;
+                }
+                finally { btnBrowse.Enabled = true; }
             };
 
             layout.Controls.Add(RotuloLinha("Pasta Base:", "Raiz onde todos os arquivos de backup serão gravados.\n" +
@@ -260,6 +259,35 @@ namespace SqlBackupConfig
             painel.Controls.Add(num);
             t.Controls.Add(painel, 1, row);
             t.SetColumnSpan(painel, 2);
+        }
+
+        private static Task<string?> PickFolderAsync(string initialPath, IntPtr ownerHandle)
+        {
+            var tcs = new TaskCompletionSource<string?>();
+            var t = new Thread(() =>
+            {
+                try
+                {
+                    using var dlg = new FolderBrowserDialog
+                    {
+                        Description         = "Selecione a pasta base de backup",
+                        ShowNewFolderButton = true,
+                        SelectedPath        = System.IO.Directory.Exists(initialPath) ? initialPath : "",
+                    };
+                    IWin32Window? owner = ownerHandle != IntPtr.Zero ? new HwndWrapper(ownerHandle) : null;
+                    tcs.SetResult(dlg.ShowDialog(owner) == DialogResult.OK ? dlg.SelectedPath : null);
+                }
+                catch (Exception ex) { tcs.SetException(ex); }
+            });
+            t.SetApartmentState(ApartmentState.STA);
+            t.Start();
+            return tcs.Task;
+        }
+
+        private sealed class HwndWrapper : IWin32Window
+        {
+            public HwndWrapper(IntPtr h) => Handle = h;
+            public IntPtr Handle { get; }
         }
     }
 }

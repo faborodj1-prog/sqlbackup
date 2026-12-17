@@ -48,6 +48,75 @@ internal sealed class ColetorService : IDisposable
 
     public Task ColetarAgora() => ColetarAsync(forcar: true);
 
+    public async Task<int> ColetarClienteAsync(string cnpj, DateTime dataInicio, DateTime dataFim)
+    {
+        var cfg = _db.LerConfig();
+        if (string.IsNullOrWhiteSpace(cfg.MonitorUrl) || string.IsNullOrWhiteSpace(cfg.AdminPassword))
+            throw new InvalidOperationException("Configure a URL e o Admin Password do monitor.");
+
+        var url   = cfg.MonitorUrl.TrimEnd('/');
+        int total = 0;
+
+        var meses = new List<(int mes, int ano)>();
+        var cur   = new DateTime(dataInicio.Year, dataInicio.Month, 1);
+        var fim   = new DateTime(dataFim.Year, dataFim.Month, 1);
+        while (cur <= fim) { meses.Add((cur.Month, cur.Year)); cur = cur.AddMonths(1); }
+
+        foreach (var (mes, ano) in meses)
+        {
+            int pagina = 1;
+            while (true)
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Get,
+                    $"{url}/api/xmls?mes={mes}&ano={ano}&pagina={pagina}");
+                req.Headers.Add("X-Admin-Password", cfg.AdminPassword);
+                var resp = await _http.SendAsync(req);
+                if (!resp.IsSuccessStatusCode) break;
+
+                var body = await resp.Content.ReadAsStringAsync();
+                using var doc = System.Text.Json.JsonDocument.Parse(body);
+                var root    = doc.RootElement;
+                var items   = root.TryGetProperty("items",   out var ip) ? ip.EnumerateArray().ToList() : new List<System.Text.Json.JsonElement>();
+                var paginas = root.TryGetProperty("paginas", out var pp) ? pp.GetInt32() : 1;
+
+                foreach (var item in items)
+                {
+                    var itemCnpj = item.TryGetString("ClienteCNPJ") ?? item.TryGetString("clienteCNPJ") ?? "";
+                    if (!string.Equals(itemCnpj, cnpj, StringComparison.Ordinal)) continue;
+
+                    var chave = item.TryGetString("Chave") ?? item.TryGetString("chave");
+                    if (string.IsNullOrEmpty(chave)) continue;
+
+                    var statusRemoto = item.TryGetString("Status") ?? item.TryGetString("status") ?? "Autorizado";
+                    var local = _db.BuscarXml(chave);
+                    if (local != null && local.Status == statusRemoto &&
+                        !string.IsNullOrEmpty(local.XmlAutorizado ?? local.XmlCancelamento)) continue;
+
+                    var rec = new XmlRecord(
+                        chave, itemCnpj,
+                        item.TryGetString("ClienteNome")    ?? item.TryGetString("clienteNome")    ?? "",
+                        item.TryGetString("Tipo")           ?? item.TryGetString("tipo")           ?? "NFC-e",
+                        statusRemoto,
+                        item.TryGetInt("Numero")            ?? item.TryGetInt("numero"),
+                        item.TryGetString("DataEmissao")    ?? item.TryGetString("dataEmissao"),
+                        item.TryGetString("XmlAutorizado")  ?? item.TryGetString("xmlAutorizado"),
+                        item.TryGetString("XmlCancelamento")  ?? item.TryGetString("xmlCancelamento"),
+                        DateTime.Now.ToString("s"),
+                        DateTime.Now.ToString("s"));
+                    _db.UpsertXml(rec);
+                    SalvarXmlEmDisco(cfg.PastaDestino, rec);
+                    total++;
+                }
+
+                if (pagina >= paginas) break;
+                pagina++;
+            }
+        }
+
+        TotalLocal = _db.ContarXmls();
+        return total;
+    }
+
     private void Atualizar(string status)
     {
         UltimoStatus = status;

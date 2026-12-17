@@ -31,17 +31,43 @@ internal record ConfigRecord(
     bool   IniciarComWindows,
     string PastaDestino = "");
 
+internal record ClienteConfigRecord(
+    string CNPJ,
+    string DataInicio,
+    string DataFim,
+    int    RetencaoDias,
+    int    IntervalMinutos);
+
 internal sealed class ColetorDb
 {
     private readonly string _path;
 
+    private static readonly string _appDataDir =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SqlXmlColetor");
+
+    private static readonly string _ponteiroArq = Path.Combine(_appDataDir, "dbpath.txt");
+
+    public static string ResolverCaminhoDB()
+    {
+        Directory.CreateDirectory(_appDataDir);
+        if (File.Exists(_ponteiroArq))
+        {
+            var p = File.ReadAllText(_ponteiroArq).Trim();
+            if (!string.IsNullOrEmpty(p))
+            {
+                var dir = Path.GetDirectoryName(p);
+                if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
+                    return p;
+            }
+        }
+        return Path.Combine(_appDataDir, "xmlcoletor.db");
+    }
+
     public ColetorDb()
     {
-        var pasta = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "SqlXmlColetor");
-        Directory.CreateDirectory(pasta);
-        _path = Path.Combine(pasta, "xmlcoletor.db");
+        _path = ResolverCaminhoDB();
+        var dir = Path.GetDirectoryName(_path);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         Inicializar();
     }
 
@@ -96,6 +122,14 @@ internal sealed class ColetorDb
                 AtualizadoEm    TEXT NOT NULL
             );
 
+            CREATE TABLE IF NOT EXISTS ClienteConfig (
+                CNPJ            TEXT PRIMARY KEY,
+                DataInicio      TEXT NOT NULL DEFAULT '',
+                DataFim         TEXT NOT NULL DEFAULT '',
+                RetencaoDias    INTEGER NOT NULL DEFAULT 15,
+                IntervalMinutos INTEGER NOT NULL DEFAULT 30
+            );
+
             CREATE INDEX IF NOT EXISTS idx_xmls_cnpj ON Xmls(ClienteCNPJ);
             CREATE INDEX IF NOT EXISTS idx_xmls_data ON Xmls(DataEmissao DESC);
             CREATE INDEX IF NOT EXISTS idx_xmls_tipo ON Xmls(Tipo);
@@ -107,11 +141,35 @@ internal sealed class ColetorDb
         {
             "ALTER TABLE Config ADD COLUMN DataFim TEXT NOT NULL DEFAULT ''",
             "ALTER TABLE Config ADD COLUMN PastaDestino TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE ClienteConfig ADD COLUMN IntervalMinutos INTEGER NOT NULL DEFAULT 30",
         })
         {
             try { using var m = conn.CreateCommand(); m.CommandText = migration; m.ExecuteNonQuery(); }
             catch { /* coluna já existe */ }
         }
+    }
+
+    // ── Migração do banco para nova pasta ─────────────────────────────────────
+    public bool MigrarDB(string novaPasta)
+    {
+        if (string.IsNullOrWhiteSpace(novaPasta)) return false;
+        var novoPath = Path.Combine(novaPasta, "xmlcoletor.db");
+        if (string.Equals(novoPath, _path, StringComparison.OrdinalIgnoreCase)) return false;
+        try
+        {
+            Directory.CreateDirectory(novaPasta);
+            if (!File.Exists(novoPath))
+            {
+                // VACUUM INTO cria uma cópia limpa e consistente do banco
+                using var conn = Abrir();
+                using var cmd  = conn.CreateCommand();
+                cmd.CommandText = $"VACUUM INTO '{novoPath.Replace("'", "''")}'";
+                cmd.ExecuteNonQuery();
+            }
+            File.WriteAllText(_ponteiroArq, novoPath);
+            return true;
+        }
+        catch { return false; }
     }
 
     // ── Config ────────────────────────────────────────────────────────────────
@@ -159,6 +217,52 @@ internal sealed class ColetorDb
         cmd.Parameters.AddWithValue("@retencao", c.RetencaoDias);
         cmd.Parameters.AddWithValue("@startup",  c.IniciarComWindows ? 1 : 0);
         cmd.Parameters.AddWithValue("@pasta",    c.PastaDestino);
+        cmd.ExecuteNonQuery();
+    }
+
+    // ── ClienteConfig ─────────────────────────────────────────────────────────
+    public ClienteConfigRecord? LerClienteConfig(string cnpj)
+    {
+        using var conn = Abrir();
+        using var cmd  = conn.CreateCommand();
+        cmd.CommandText = "SELECT DataInicio, DataFim, RetencaoDias, IntervalMinutos FROM ClienteConfig WHERE CNPJ = @c";
+        cmd.Parameters.AddWithValue("@c", cnpj);
+        using var r = cmd.ExecuteReader();
+        if (!r.Read()) return null;
+        return new ClienteConfigRecord(
+            cnpj,
+            r.IsDBNull(0) ? "" : r.GetString(0),
+            r.IsDBNull(1) ? "" : r.GetString(1),
+            r.GetInt32(2),
+            r.GetInt32(3));
+    }
+
+    public void SalvarClienteConfig(ClienteConfigRecord cfg)
+    {
+        using var conn = Abrir();
+        using var cmd  = conn.CreateCommand();
+        cmd.CommandText = @"
+            INSERT INTO ClienteConfig (CNPJ, DataInicio, DataFim, RetencaoDias, IntervalMinutos)
+            VALUES (@c, @ini, @fim, @ret, @interval)
+            ON CONFLICT(CNPJ) DO UPDATE SET
+                DataInicio      = EXCLUDED.DataInicio,
+                DataFim         = EXCLUDED.DataFim,
+                RetencaoDias    = EXCLUDED.RetencaoDias,
+                IntervalMinutos = EXCLUDED.IntervalMinutos";
+        cmd.Parameters.AddWithValue("@c",        cfg.CNPJ);
+        cmd.Parameters.AddWithValue("@ini",      cfg.DataInicio);
+        cmd.Parameters.AddWithValue("@fim",      cfg.DataFim);
+        cmd.Parameters.AddWithValue("@ret",      cfg.RetencaoDias);
+        cmd.Parameters.AddWithValue("@interval", cfg.IntervalMinutos);
+        cmd.ExecuteNonQuery();
+    }
+
+    public void ExcluirClienteConfig(string cnpj)
+    {
+        using var conn = Abrir();
+        using var cmd  = conn.CreateCommand();
+        cmd.CommandText = "DELETE FROM ClienteConfig WHERE CNPJ = @c";
+        cmd.Parameters.AddWithValue("@c", cnpj);
         cmd.ExecuteNonQuery();
     }
 

@@ -1,4 +1,5 @@
 using Microsoft.Win32;
+using System.IO;
 
 namespace SqlXmlColetor;
 
@@ -120,17 +121,15 @@ internal sealed class TabConfig : UserControl
         _btnPasta.BackColor   = Color.FromArgb(226, 232, 240);
         _btnPasta.Font        = new Font("Segoe UI", 9f, FontStyle.Bold);
         _btnPasta.Margin      = new Padding(2, 0, 0, 0);
-        _btnPasta.Click      += (_, _) =>
+        _btnPasta.Click      += async (_, _) =>
         {
-            using var dlg = new FolderBrowserDialog
+            _btnPasta.Enabled = false;
+            try
             {
-                Description         = "Selecione a pasta onde os XMLs serão salvos",
-                ShowNewFolderButton = true,
-                SelectedPath        = _txtPasta.Text,
-                AutoUpgradeEnabled  = false,
-            };
-            if (dlg.ShowDialog(FindForm()) == DialogResult.OK)
-                _txtPasta.Text = dlg.SelectedPath;
+                var r = await PickFolderAsync(_txtPasta.Text, FindForm()?.Handle ?? IntPtr.Zero);
+                if (r != null) _txtPasta.Text = r;
+            }
+            finally { _btnPasta.Enabled = true; }
         };
         var rowPasta = CriarLinha("Pasta destino dos XMLs:", LBL, _txtPasta);
         rowPasta.Controls.Add(_btnPasta);
@@ -288,6 +287,7 @@ internal sealed class TabConfig : UserControl
 
     private void Salvar()
     {
+        var novaPasta = _txtPasta.Text.Trim();
         var c = new ConfigRecord(
             MonitorUrl:        _txtUrl.Text.Trim(),
             AdminPassword:     _txtAdminPw.Text,
@@ -296,13 +296,20 @@ internal sealed class TabConfig : UserControl
             DataFim:           _dtpDataFim.Checked ? _dtpDataFim.Value.ToString("yyyy-MM-dd") : "",
             RetencaoDias:      (int)_numRetencao.Value,
             IniciarComWindows: _chkStartup.Checked,
-            PastaDestino:      _txtPasta.Text.Trim());
+            PastaDestino:      novaPasta);
         _db.SalvarConfig(c);
+
+        bool migrou = !string.IsNullOrWhiteSpace(novaPasta) && _db.MigrarDB(novaPasta);
 
         AtualizarStartup(c.IniciarComWindows);
         _svc.Configurar(c.IntervalMinutos);
 
-        MessageBox.Show("Configurações salvas!", "Salvo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        if (migrou)
+            MessageBox.Show(
+                $"Configurações salvas!\n\nO banco de dados foi copiado para:\n{novaPasta}\\xmlcoletor.db\n\nReinicie o aplicativo para usar o novo local.",
+                "Banco migrado", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        else
+            MessageBox.Show("Configurações salvas!", "Salvo", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private async Task TestarConexao()
@@ -333,5 +340,35 @@ internal sealed class TabConfig : UserControl
                 key.DeleteValue(appName, false);
         }
         catch { }
+    }
+
+    // Roda OpenFileDialog em thread STA separada para não travar a UI
+    private static Task<string?> PickFolderAsync(string initialPath, IntPtr ownerHandle)
+    {
+        var tcs = new TaskCompletionSource<string?>();
+        var t = new Thread(() =>
+        {
+            try
+            {
+                using var dlg = new FolderBrowserDialog
+                {
+                    Description         = "Selecione a pasta onde os XMLs serão salvos",
+                    ShowNewFolderButton = true,
+                    SelectedPath        = Directory.Exists(initialPath) ? initialPath : "",
+                };
+                IWin32Window? owner = ownerHandle != IntPtr.Zero ? new HwndWrapper(ownerHandle) : null;
+                tcs.SetResult(dlg.ShowDialog(owner) == DialogResult.OK ? dlg.SelectedPath : null);
+            }
+            catch (Exception ex) { tcs.SetException(ex); }
+        });
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        return tcs.Task;
+    }
+
+    private sealed class HwndWrapper : IWin32Window
+    {
+        public HwndWrapper(IntPtr h) => Handle = h;
+        public IntPtr Handle { get; }
     }
 }

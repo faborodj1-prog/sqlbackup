@@ -29,7 +29,7 @@ public sealed class FormPrincipal : Form
     public FormPrincipal()
     {
         _svc         = new ColetorService(_db);
-        _tabClientes = new TabClientes(_db);
+        _tabClientes = new TabClientes(_db, _svc);
         _tabDocs     = new TabDocumentos(_db);
         _tabConfig   = new TabConfig(_db, _svc);
 

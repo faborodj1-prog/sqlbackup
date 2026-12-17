@@ -125,16 +125,15 @@ namespace SqlBackupConfig
                 Enabled   = false,
             };
             btnBrowse.FlatAppearance.BorderSize = 0;
-            btnBrowse.Click += (_, _) =>
+            btnBrowse.Click += async (_, _) =>
             {
-                using var dlg = new FolderBrowserDialog
+                btnBrowse.Enabled = false;
+                try
                 {
-                    Description        = "Selecione a pasta de backup do aplicativo",
-                    SelectedPath       = txtEndereco.Text,
-                    AutoUpgradeEnabled = false,
-                };
-                if (dlg.ShowDialog(FindForm()) == DialogResult.OK)
-                    txtEndereco.Text = dlg.SelectedPath;
+                    var r = await PickFolderAsync(txtEndereco.Text, FindForm()?.Handle ?? IntPtr.Zero);
+                    if (r != null) txtEndereco.Text = r;
+                }
+                finally { btnBrowse.Enabled = true; }
             };
 
             // Painel Browse + Criar lado a lado
@@ -488,6 +487,35 @@ namespace SqlBackupConfig
                 _                => Color.DimGray,
             };
             lblStatus.Visible = true;
+        }
+
+        private static Task<string?> PickFolderAsync(string initialPath, IntPtr ownerHandle)
+        {
+            var tcs = new TaskCompletionSource<string?>();
+            var t = new Thread(() =>
+            {
+                try
+                {
+                    using var dlg = new FolderBrowserDialog
+                    {
+                        Description         = "Selecione a pasta de backup do aplicativo",
+                        ShowNewFolderButton = true,
+                        SelectedPath        = System.IO.Directory.Exists(initialPath) ? initialPath : "",
+                    };
+                    IWin32Window? owner = ownerHandle != IntPtr.Zero ? new HwndWrapper(ownerHandle) : null;
+                    tcs.SetResult(dlg.ShowDialog(owner) == DialogResult.OK ? dlg.SelectedPath : null);
+                }
+                catch (Exception ex) { tcs.SetException(ex); }
+            });
+            t.SetApartmentState(ApartmentState.STA);
+            t.Start();
+            return tcs.Task;
+        }
+
+        private sealed class HwndWrapper : IWin32Window
+        {
+            public HwndWrapper(IntPtr h) => Handle = h;
+            public IntPtr Handle { get; }
         }
     }
 }
