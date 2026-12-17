@@ -73,10 +73,11 @@ namespace SqlBackupConfig
             {
                 using var dlg = new FolderBrowserDialog
                 {
-                    Description  = "Selecione a pasta base de backup",
-                    SelectedPath = txtPastaBase.Text,
+                    Description        = "Selecione a pasta base de backup",
+                    SelectedPath       = txtPastaBase.Text,
+                    AutoUpgradeEnabled = false,
                 };
-                if (dlg.ShowDialog() == DialogResult.OK)
+                if (dlg.ShowDialog(FindForm()) == DialogResult.OK)
                     txtPastaBase.Text = dlg.SelectedPath;
             };
 

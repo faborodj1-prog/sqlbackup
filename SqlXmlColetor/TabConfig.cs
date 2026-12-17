@@ -127,6 +127,7 @@ internal sealed class TabConfig : UserControl
                 Description         = "Selecione a pasta onde os XMLs serão salvos",
                 ShowNewFolderButton = true,
                 SelectedPath        = _txtPasta.Text,
+                AutoUpgradeEnabled  = false,
             };
             if (dlg.ShowDialog(FindForm()) == DialogResult.OK)
                 _txtPasta.Text = dlg.SelectedPath;

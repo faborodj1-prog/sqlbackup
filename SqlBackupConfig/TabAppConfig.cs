@@ -129,10 +129,11 @@ namespace SqlBackupConfig
             {
                 using var dlg = new FolderBrowserDialog
                 {
-                    Description  = "Selecione a pasta de backup do aplicativo",
-                    SelectedPath = txtEndereco.Text,
+                    Description        = "Selecione a pasta de backup do aplicativo",
+                    SelectedPath       = txtEndereco.Text,
+                    AutoUpgradeEnabled = false,
                 };
-                if (dlg.ShowDialog() == DialogResult.OK)
+                if (dlg.ShowDialog(FindForm()) == DialogResult.OK)
                     txtEndereco.Text = dlg.SelectedPath;
             };
 
