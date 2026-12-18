@@ -26,6 +26,8 @@ Só executar o processo de release após confirmação explícita do usuário.
    - `SqlXmlColetor\SqlXmlColetor.csproj` → `<Version>X.X.X.X</Version>`
    - `SqlXmlColetor\version.txt` → `X.X.X.X`
 
+> **Versão exibida no painel (VersaoMotor)** vem de `Assembly.GetName().Version` do SqlBackup.exe. Os .csproj NÃO podem ter `<AssemblyVersion>`/`<FileVersion>` fixos (ficaram travados em 2.0.0.6 até a 2.0.1.0): só `<Version>` — o resto deriva dele. Conferir após o publish: `(Get-Item dist\update\SqlBackup.exe).VersionInfo.FileVersion`.
+
 2. **Publish** dos 4 projetos:
    ```
    dotnet publish SqlBackup\SqlBackup.csproj -c Release -r win-x86 --self-contained true -o dist\update
