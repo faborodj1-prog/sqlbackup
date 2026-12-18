@@ -40,17 +40,21 @@ internal sealed partial class LocalWebServer
         var formato = (q["formato"] ?? "html").ToLowerInvariant();
         var nome = $"Relatorio_{f.Tipo}_{ini:yyyyMMdd}_{fim:yyyyMMdd}";
 
-        if (formato == "pdf")
+        if (formato is "pdf" or "xlsx")
         {
-            resp.ContentType = "application/pdf";
-            resp.Headers["Content-Disposition"] = $"attachment; filename=\"{nome}.pdf\"";
-            await WriteBytes(resp, RenderPdf.Gerar(rel));
-        }
-        else if (formato == "xlsx")
-        {
-            resp.ContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-            resp.Headers["Content-Disposition"] = $"attachment; filename=\"{nome}.xlsx\"";
-            await WriteBytes(resp, RenderXlsx.Gerar(rel));
+            // Gera ANTES de montar os cabeçalhos: se falhar, devolve o erro em texto (e não um 500 vazio "application/pdf")
+            byte[] bytes;
+            try { bytes = formato == "pdf" ? RenderPdf.Gerar(rel) : RenderXlsx.Gerar(rel); }
+            catch (Exception ex)
+            {
+                resp.StatusCode = 500;
+                resp.ContentType = "text/plain; charset=utf-8";
+                await Write(resp, "Erro ao gerar " + formato.ToUpperInvariant() + ": " + ex);
+                return;
+            }
+            resp.ContentType = formato == "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+            resp.Headers["Content-Disposition"] = $"attachment; filename=\"{nome}.{formato}\"";
+            await WriteBytes(resp, bytes);
         }
         else
         {
@@ -238,8 +242,6 @@ input[type=search]{min-width:380px}
   <div class='acoes'>
     <button class='b1' onclick='visualizar()'>&#128065; Visualizar</button>
     <button class='b2' onclick='imprimir()'>&#128424; Imprimir</button>
-    <button class='b3' onclick='baixar("pdf")'>&#128196; PDF</button>
-    <button class='b4' onclick='baixar("xlsx")'>&#128202; Excel</button>
   </div>
   <div class='dica'>O relatório usa os XMLs já coletados neste computador. Notas canceladas entram nos totais como “Cancelado”; inutilizadas ficam de fora. Cada emitente sai em seção própria.</div>
 </div>
@@ -248,8 +250,8 @@ input[type=search]{min-width:380px}
   <div class='vbar'>
     <span class='tit' id='vtit'>Relatório</span>
     <button class='b2' style='background:#2d3748;color:#90cdf4' onclick='$("frame").contentWindow.print()'>&#128424; Imprimir</button>
-    <button class='b3' style='background:#c53030' onclick='baixar("pdf")'>&#128196; PDF</button>
-    <button class='b4' style='background:#276749' onclick='baixar("xlsx")'>&#128202; Excel</button>
+    <button class='b3' style='background:#c53030' onclick='baixar("pdf", this)'>&#11015; Exportar PDF</button>
+    <button class='b4' style='background:#276749' onclick='baixar("xlsx", this)'>&#11015; Exportar Excel</button>
     <button class='fx' onclick='fecharVista()'>&#10005; Fechar (Esc)</button>
   </div>
   <iframe id='frame'></iframe>
@@ -296,7 +298,20 @@ function visualizar() {
 function fecharVista() { $('vista').style.display = 'none'; $('frame').src = 'about:blank'; }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('vista').style.display === 'flex') fecharVista(); });
 function imprimir()   { window.open('/api/relatorio?' + consulta() + '&formato=html&print=1', '_blank'); }
-function baixar(fmt)  { window.location.href = '/api/relatorio?' + consulta() + '&formato=' + fmt; }
+// Exporta sem sair da página: se der erro, mostra a mensagem (antes a janela era trocada por uma página de erro do navegador)
+async function baixar(fmt, btn) {
+  const txt = btn ? btn.innerHTML : '';
+  if (btn) { btn.disabled = true; btn.textContent = 'Gerando...'; }
+  try {
+    const r = await fetch('/api/relatorio?' + consulta() + '&formato=' + fmt);
+    if (!r.ok) throw new Error((await r.text()).slice(0, 400) || ('HTTP ' + r.status));
+    const nome = ((r.headers.get('Content-Disposition') || '').match(/filename="?([^";]+)"?/) || [])[1] || ('Relatorio.' + fmt);
+    const url = URL.createObjectURL(await r.blob());
+    const a = document.createElement('a'); a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (e) { alert('Não foi possível exportar: ' + e.message); }
+  finally { if (btn) { btn.disabled = false; btn.innerHTML = txt; } }
+}
 </script>
 </body>
 </html>

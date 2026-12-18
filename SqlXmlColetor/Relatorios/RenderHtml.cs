@@ -22,8 +22,8 @@ internal static class RenderHtml
               .Append(rel.Documentos.ToString("N0", Fmt.Br)).Append(" documento(s)")
               .Append("<span class='sp'></span>")
               .Append("<button onclick='window.print()'>&#128424; Imprimir</button>")
-              .Append("<a href='/api/relatorio?").Append(queryFormatos).Append("&formato=pdf'>&#128196; PDF</a>")
-              .Append("<a href='/api/relatorio?").Append(queryFormatos).Append("&formato=xlsx'>&#128202; Excel</a>")
+              .Append("<a href='/api/relatorio?").Append(queryFormatos).Append("&formato=pdf'>&#11015; Exportar PDF</a>")
+              .Append("<a href='/api/relatorio?").Append(queryFormatos).Append("&formato=xlsx'>&#11015; Exportar Excel</a>")
               .Append("</div>");
         }
 
