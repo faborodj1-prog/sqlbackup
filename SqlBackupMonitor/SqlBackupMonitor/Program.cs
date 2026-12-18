@@ -156,19 +156,24 @@ await using (var conn = new NpgsqlConnection(connStr))
             ""XmlCancelamento"" TEXT,
             ""AtualizadoEm""    TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
-        CREATE INDEX IF NOT EXISTS idx_xml_cnpj     ON ""Xmls""(""ClienteCNPJ"");
-        CREATE INDEX IF NOT EXISTS idx_xml_emissor  ON ""Xmls""(""EmissorCNPJ"");
-        CREATE INDEX IF NOT EXISTS idx_xml_data     ON ""Xmls""(""DataEmissao"" DESC);
-        CREATE INDEX IF NOT EXISTS idx_xml_tipo     ON ""Xmls""(""Tipo"");
-        CREATE INDEX IF NOT EXISTS idx_xml_status   ON ""Xmls""(""Status"");
     ");
 
-    // Migration para tabelas Xmls já existentes sem EmissorCNPJ/EmissorNome/Valor
+    // Migration para tabelas Xmls já existentes sem EmissorCNPJ/EmissorNome/Valor.
+    // IMPORTANTE: precisa rodar ANTES dos índices abaixo — o índice em EmissorCNPJ derruba o startup
+    // (column "EmissorCNPJ" does not exist) quando a tabela já existia de uma versão antiga.
     await conn.ExecuteAsync(@"
         ALTER TABLE ""Xmls""
             ADD COLUMN IF NOT EXISTS ""EmissorCNPJ"" TEXT NOT NULL DEFAULT '',
             ADD COLUMN IF NOT EXISTS ""EmissorNome"" TEXT NOT NULL DEFAULT '',
             ADD COLUMN IF NOT EXISTS ""Valor""       NUMERIC;
+    ");
+
+    await conn.ExecuteAsync(@"
+        CREATE INDEX IF NOT EXISTS idx_xml_cnpj     ON ""Xmls""(""ClienteCNPJ"");
+        CREATE INDEX IF NOT EXISTS idx_xml_emissor  ON ""Xmls""(""EmissorCNPJ"");
+        CREATE INDEX IF NOT EXISTS idx_xml_data     ON ""Xmls""(""DataEmissao"" DESC);
+        CREATE INDEX IF NOT EXISTS idx_xml_tipo     ON ""Xmls""(""Tipo"");
+        CREATE INDEX IF NOT EXISTS idx_xml_status   ON ""Xmls""(""Status"");
     ");
 
     // Backfill (idempotente, sem upload): emissor = CNPJ embutido na chave de acesso (posições 7-20)
