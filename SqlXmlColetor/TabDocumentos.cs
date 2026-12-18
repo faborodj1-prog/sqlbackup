@@ -178,11 +178,7 @@ internal sealed class TabDocumentos : UserControl
             Text = "📊 Relatórios", Width = 120, Height = 26, Location = new Point(480, 7),
             FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(55, 48, 163), ForeColor = Color.White, Font = new Font("Segoe UI", 9f),
         };
-        btnRel.Click += (_, _) =>
-        {
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo($"http://localhost:{LocalWebServer.Port}/relatorios") { UseShellExecute = true }); }
-            catch (Exception ex) { MessageBox.Show("Não foi possível abrir o navegador: " + ex.Message, "Relatórios"); }
-        };
+        btnRel.Click += (_, _) => JanelaWeb.AbrirRelatorios();
         searchBar.Controls.Add(lblBusca);
         searchBar.Controls.Add(_txtBusca);
         searchBar.Controls.Add(btnRel);

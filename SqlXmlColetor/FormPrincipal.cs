@@ -125,17 +125,19 @@ public sealed class FormPrincipal : Form
     {
         var itAbrir    = new ToolStripMenuItem("Abrir");
         var itPainel   = new ToolStripMenuItem("🌐 Painel Web (localhost:5100)");
+        var itRelat    = new ToolStripMenuItem("📊 Relatórios");
         var itColetar  = new ToolStripMenuItem("Coletar agora");
         var itSep      = new ToolStripSeparator();
         var itFechar   = new ToolStripMenuItem("Fechar");
 
         itAbrir.Click   += (_, _) => MostrarJanela();
+        itRelat.Click   += (_, _) => JanelaWeb.AbrirRelatorios();
         itColetar.Click += async (_, _) => await _svc.ColetarAgora();
         itPainel.Click  += (_, _) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
             { FileName = $"http://localhost:{LocalWebServer.Port}", UseShellExecute = true });
         itFechar.Click  += (_, _) => { _tray.Visible = false; Application.Exit(); };
 
-        _trayMenu.Items.AddRange(new ToolStripItem[] { itAbrir, itPainel, itColetar, itSep, itFechar });
+        _trayMenu.Items.AddRange(new ToolStripItem[] { itAbrir, itPainel, itRelat, itColetar, itSep, itFechar });
         _tray.ContextMenuStrip = _trayMenu;
     }
 

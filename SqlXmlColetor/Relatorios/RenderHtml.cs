@@ -108,6 +108,6 @@ tr.destaque td{font-weight:bold;border:1px solid #000;background:#f3f3f3}
 .nota{font-size:8pt;font-style:italic;margin:8px 0}
 .quebra{page-break-after:always;height:0}
 @media print{.barra{display:none}}
-@media screen{body{padding:0 12px 30px;max-width:1100px;min-width:820px;margin:0 auto}}
+@media screen{body{padding:0 12px 30px;max-width:1700px;min-width:820px;margin:0 auto}}
 ";
 }

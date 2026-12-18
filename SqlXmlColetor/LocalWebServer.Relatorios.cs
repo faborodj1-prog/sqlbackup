@@ -153,9 +153,9 @@ header{background:#1e2130;padding:12px 20px;display:flex;align-items:center;just
 header h1{font-size:1.1rem;font-weight:600}header .sub{font-size:.8rem;color:#718096;margin-top:2px}
 .hbtn{background:#2d3748;border:none;color:#90cdf4;padding:6px 14px;border-radius:6px;cursor:pointer;font-size:.8rem;text-decoration:none}
 .hbtn:hover{background:#3a4a5e}
-.painel{max-width:980px;margin:18px auto;background:#1a1f2e;border:1px solid #2d3748;border-radius:10px;overflow:hidden}
+.painel{width:100%;margin:0;background:#1a1f2e;border-bottom:1px solid #2d3748;overflow:hidden}
 .painel h2{background:#3730a3;padding:12px 18px;font-size:1.05rem;text-align:center;letter-spacing:.3px}
-.lin{display:grid;grid-template-columns:200px 1fr;align-items:center;border-bottom:1px solid #2d3748}
+.lin{display:grid;grid-template-columns:240px 1fr;align-items:center;border-bottom:1px solid #2d3748}
 .lin:nth-child(even){background:#161b28}
 .lin>label{padding:10px 14px;text-align:right;color:#a0aec0;font-size:.9rem}
 .lin>div{padding:7px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -170,8 +170,12 @@ input[type=search]{min-width:380px}
 .b1{background:#3182ce}.b2{background:#2d3748;color:#90cdf4!important}.b3{background:#c53030}.b4{background:#276749}
 .acoes button:hover{filter:brightness(1.15)}
 .dica{padding:8px 18px;font-size:.78rem;color:#718096;background:#12161f;border-top:1px solid #2d3748}
-#vista{max-width:1000px;margin:0 auto 30px;display:none}
-#vista iframe{width:100%;height:80vh;border:1px solid #2d3748;border-radius:8px;background:#fff}
+#vista{position:fixed;inset:0;z-index:50;background:#0f1117;display:none;flex-direction:column}
+.vbar{display:flex;align-items:center;gap:10px;padding:8px 16px;background:#1e2130;border-bottom:1px solid #2d3748}
+.vbar .tit{flex:1;font-weight:600;font-size:.95rem}
+.vbar button{border:none;border-radius:6px;padding:7px 16px;font-size:.85rem;cursor:pointer;color:#fff}
+.vbar .fx{background:#4a5568}
+#vista iframe{flex:1;width:100%;border:0;background:#fff}
 </style>
 </head>
 <body>
@@ -240,7 +244,16 @@ input[type=search]{min-width:380px}
   <div class='dica'>O relatório usa os XMLs já coletados neste computador. Notas canceladas entram nos totais como “Cancelado”; inutilizadas ficam de fora. Cada emitente sai em seção própria.</div>
 </div>
 
-<div id='vista'><iframe id='frame'></iframe></div>
+<div id='vista'>
+  <div class='vbar'>
+    <span class='tit' id='vtit'>Relatório</span>
+    <button class='b2' style='background:#2d3748;color:#90cdf4' onclick='$("frame").contentWindow.print()'>&#128424; Imprimir</button>
+    <button class='b3' style='background:#c53030' onclick='baixar("pdf")'>&#128196; PDF</button>
+    <button class='b4' style='background:#276749' onclick='baixar("xlsx")'>&#128202; Excel</button>
+    <button class='fx' onclick='fecharVista()'>&#10005; Fechar (Esc)</button>
+  </div>
+  <iframe id='frame'></iframe>
+</div>
 
 <script>
 /*%%JSBUSCA%%*/
@@ -274,7 +287,14 @@ function consulta() {
   if ($('rDest').value.trim()) p.set('dest', $('rDest').value.trim());
   return p.toString();
 }
-function visualizar() { $('vista').style.display = 'block'; $('frame').src = '/api/relatorio?' + consulta() + '&formato=html&barra=0'; $('vista').scrollIntoView({ behavior: 'smooth' }); }
+function visualizar() {
+  const t = radio('rTipo');
+  $('vtit').textContent = 'Relatório — ' + ({ analitico: 'Analítico', sintetico: 'Sintético', diaadia: 'Dia a Dia', diaadiasintetico: 'Dia a Dia Sintético', agrupado: 'Agrupado por Item' }[t] || '');
+  $('vista').style.display = 'flex';
+  $('frame').src = '/api/relatorio?' + consulta() + '&formato=html&barra=0';
+}
+function fecharVista() { $('vista').style.display = 'none'; $('frame').src = 'about:blank'; }
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('vista').style.display === 'flex') fecharVista(); });
 function imprimir()   { window.open('/api/relatorio?' + consulta() + '&formato=html&print=1', '_blank'); }
 function baixar(fmt)  { window.location.href = '/api/relatorio?' + consulta() + '&formato=' + fmt; }
 </script>
