@@ -3,21 +3,21 @@ namespace SqlBackupConfig
     public class TabMonitor : UserControl
     {
         // ── Telegram ──────────────────────────────────────────────────
-        private CheckBox chkTelegram   = new();
+        internal CheckBox chkTelegram   = new();
         private TextBox  txtToken      = new();
         private TextBox  txtChatId     = new();
         private Button   btnTestar     = new();
         private Label    lblResultado  = new();
 
         // ── Monitor Web (Render) ──────────────────────────────────────
-        private CheckBox chkMonitor      = new();
+        internal CheckBox chkMonitor      = new();
         private TextBox  txtMonitorUrl   = new();
         private TextBox  txtApiKey       = new();
         private Button   btnTestarApi    = new();
         private Label    lblResultadoApi = new();
 
         // ── Monitor de XMLs ───────────────────────────────────────────
-        private CheckBox      chkXmlAtivo    = new();
+        internal CheckBox      chkXmlAtivo    = new();
         private TextBox       txtXmlUrl      = new();
         private TextBox       txtXmlApiKey   = new();
         private NumericUpDown numXmlInterval = new();

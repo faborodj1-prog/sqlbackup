@@ -545,6 +545,11 @@ namespace SqlBackup
         // ----------------------------------------------------------------
         public void VerifyOnly(string caminho)
         {
+            if (!_cfg.VerificarBackupAtivo)
+            {
+                Logger.Warn("[Verificação] RESTORE VERIFYONLY desativado (VerificarBackupAtivo = false) — backup não verificado.");
+                return;
+            }
             ExecutarNonQuery(
                 $"RESTORE VERIFYONLY FROM DISK='{caminho.Replace("'", "''")}' WITH CHECKSUM", 300);
         }

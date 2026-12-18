@@ -85,6 +85,27 @@ namespace SqlBackup
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
         public string HoraInicioCiclo { get; set; } = ""; // obsoleto — mantido para compatibilidade
 
+        // ══════════════════════════════════════════════════════════════
+        // CHAVES DE FUNCIONALIDADE (Sim/Não) — todas ligadas por padrão.
+        // O técnico escolhe o que cada servidor faz: ex. só XML, só manutenção,
+        // manutenção + XML sem backup, etc. Também podem vir do painel remoto
+        // (ConfigSync), exceto ConfigRemotaAtiva (sempre local).
+        // DBCC e Índices continuam ligados/desligados pelo dia vazio
+        // (DiaSemanaDbcc / DiaSemanaIndices) — mantido por compatibilidade.
+        // ══════════════════════════════════════════════════════════════
+        public bool BackupAtivo         { get; set; } = true;   // FULL / diferencial / LOG
+        public bool CompactarCicloAtivo { get; set; } = true;   // fecha o ciclo anterior em ZIP
+        public bool LimpezaZipAtiva     { get; set; } = true;   // apaga ZIPs além da retenção
+        public bool VerificarBackupAtivo{ get; set; } = true;   // RESTORE VERIFYONLY após cada backup
+        public bool VerificarEspacoAtivo{ get; set; } = true;   // aborta backup se faltar espaço em disco
+        public bool ManutencaoAtiva     { get; set; } = true;   // mestre: DBCC + índices + shrink + memória
+        public bool ShrinkLogAtivo      { get; set; } = true;   // encolhe log inflado (modo SIMPLE)
+        public bool MemoriaAtiva        { get; set; } = true;   // ajusta max server memory
+        public bool AlertasAtivo        { get; set; } = true;   // alertas de tamanho/escrita/disco/logs
+        public bool ConfigRemotaAtiva   { get; set; } = true;   // aplica config vinda do monitor (ConfigSync)
+        public bool AppConfigSyncAtivo  { get; set; } = true;   // sincroniza TOTAL_CONFIG com o monitor
+        public bool AutoUpdateAtivo     { get; set; } = true;   // Worker baixa novas versões (1x/dia)
+
         // Retenção
         public int MaxDiasAnteriores { get; set; } = 10; // T-1..T-N busca ciclo anterior para compactar
         public int MaxDiasZip        { get; set; } = 5;  // ciclos normais (zip\) a manter
@@ -177,14 +198,14 @@ namespace SqlBackup
         }
 
         // Monitor via Telegram Bot
-        public bool   TelegramAtivo   { get; set; } = false;
+        public bool   TelegramAtivo   { get; set; } = true;
         public string TelegramToken   { get; set; } = "";   // Token do BotFather
         public string TelegramChatId  { get; set; } = "";   // chat_id do destinatário
 
         // Monitor de XMLs (NF-e / NFC-e)
         public string XmlMonitorUrl             { get; set; } = "";
         public string XmlMonitorApiKey          { get; set; } = "";
-        public bool   XmlSyncAtivo              { get; set; } = false;
+        public bool   XmlSyncAtivo              { get; set; } = true;
         public int    XmlSyncIntervalMinutos    { get; set; } = 15;
         public string XmlSyncDataInicio         { get; set; } = "";   // "yyyy-MM-dd"; vazio = últimos 3 meses
         public int    XmlSyncLimitePorRodada    { get; set; } = 500;  // máx XMLs capturados/enviados por rodada

@@ -13,6 +13,7 @@ namespace SqlBackupConfig
         private readonly TabMonitor     tabMonitor     = new();
         private readonly TabRestauracao tabRestauracao = new();
         private readonly TabAppConfig   tabAppConfig   = new();
+        private readonly TabFuncoes     tabFuncoes     = new();
 
         // Barra de info de conexão automática (topo do form)
         private readonly Panel _painelConexao = new();
@@ -49,6 +50,9 @@ namespace SqlBackupConfig
                 Padding = new Point(12, 6),
             };
 
+            var pgFuncoes     = new TabPage("⚡  Funcionalidades");
+            pgFuncoes.Controls.Add(tabFuncoes);
+
             var pgConexao     = new TabPage("🗄  Banco de Dados");
             pgConexao.Controls.Add(tabConexao);
 
@@ -81,6 +85,7 @@ namespace SqlBackupConfig
             // 5. Monitor Remoto  — envio de alertas e painel web
             // 6. Teste & Log     — validar a configuração feita
             // 7. Restauração     — uso eventual, fica por último
+            tabs.TabPages.Add(pgFuncoes);   // 0. Funcionalidades — o que este servidor faz (Sim/Não)
             tabs.TabPages.Add(pgConexao);
             tabs.TabPages.Add(pgPastas);
             tabs.TabPages.Add(pgAgendamento);
@@ -171,11 +176,32 @@ namespace SqlBackupConfig
             }
         }
 
+        // ── Chaves que existem em duas abas: mantém os dois controles iguais ──
+        private bool _sincronizando;
+        private void SincronizarChavesEspelho()
+        {
+            void Par(CheckBox a, CheckBox b)
+            {
+                a.CheckedChanged += (_, _) => { if (_sincronizando) return; _sincronizando = true; b.Checked = a.Checked; _sincronizando = false; };
+                b.CheckedChanged += (_, _) => { if (_sincronizando) return; _sincronizando = true; a.Checked = b.Checked; _sincronizando = false; };
+            }
+            if (_espelhoLigado) return;
+            _espelhoLigado = true;
+            Par(tabFuncoes.ChkDbcc,     tabManutencao.chkDbccAtivo);
+            Par(tabFuncoes.ChkIndices,  tabManutencao.chkIndicesAtivo);
+            Par(tabFuncoes.ChkXml,      tabMonitor.chkXmlAtivo);
+            Par(tabFuncoes.ChkTelegram, tabMonitor.chkTelegram);
+            Par(tabFuncoes.ChkMonitor,  tabMonitor.chkMonitor);
+        }
+        private bool _espelhoLigado;
+
         // ── Carregar / Salvar ────────────────────────────────────────
         private void CarregarDados()
         {
             var cfg = ConfigService.Carregar().Backup;
             tabConexao.Carregar(cfg);
+            tabFuncoes.Carregar(cfg);
+            SincronizarChavesEspelho();
             tabAgendamento.Carregar(cfg);
             tabPastas.Carregar(cfg);
             tabManutencao.Carregar(cfg);
@@ -212,6 +238,7 @@ namespace SqlBackupConfig
             tabPastas.Salvar(settingsPreview.Backup);
             tabManutencao.Salvar(settingsPreview.Backup);
             tabMonitor.Salvar(settingsPreview.Backup);
+            tabFuncoes.Salvar(settingsPreview.Backup);
 
             // ── Validação inteligente — sugestões, alertas e bloqueios ──
             var validacao = ConfigValidator.Validar(settingsPreview.Backup);

@@ -8,7 +8,7 @@ Application.SetHighDpiMode(HighDpiMode.SystemAware);
 using var mutex = new Mutex(true, "SqlXmlColetor_Singleton", out var novo);
 if (!novo)
 {
-    MessageBox.Show("SqlXml Coletor já está em execução.", "Aviso",
+    MessageBox.Show("XML Coletor já está em execução.", "Aviso",
         MessageBoxButtons.OK, MessageBoxIcon.Information);
     return;
 }

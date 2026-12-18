@@ -47,13 +47,14 @@ if (!mutex.WaitOne(TimeSpan.Zero))
 // instância por banco chega a este ponto.
 // Falha silenciosa: se o monitor estiver offline, usa config local normalmente.
 // Apenas campos não-sensíveis são sincronizados (agendamento + thresholds).
-new ConfigSync(config).SincronizarSeAtualizado();
+if (config.ConfigRemotaAtiva) new ConfigSync(config).SincronizarSeAtualizado();
+else Logger.Info("[ConfigSync] Desativado neste servidor (ConfigRemotaAtiva = false).");
 
 // 2c. AppConfigSync — sincroniza TOTAL_CONFIG do banco da aplicação com
 // o monitor remoto. Na primeira execução, semeia o monitor com os valores
 // locais. Nas seguintes, aplica qualquer alteração feita no painel admin.
 // Falha silenciosa: se TOTAL_CONFIG não existir ou monitor estiver offline.
-new AppConfigSync(config).SincronizarSeAtualizado();
+if (config.AppConfigSyncAtivo) new AppConfigSync(config).SincronizarSeAtualizado();
 
 // ── TRAVA 2: Janela silenciosa de proteção baseada no HoraFull ─
 // Independente da configuração, FULL completo (D) só é permitido
@@ -81,7 +82,7 @@ if (string.IsNullOrWhiteSpace(config.JanelaFullInicio) ||
 // Verificação feita aqui para bloquear logo na entrada,
 // antes de tentar qualquer operação. O BackupEngine também verifica
 // antes de cada FULL, mas esta trava inicial evita nem iniciar.
-if (Directory.Exists(config.PastaBase))
+if (config.BackupAtivo && config.VerificarEspacoAtivo && Directory.Exists(config.PastaBase))
 {
     try
     {

@@ -7,12 +7,12 @@ namespace SqlBackupConfig
         private RadioButton rdoInteligente = new();
 
         // --- DBCC ---
-        private CheckBox       chkDbccAtivo = new();
+        internal CheckBox       chkDbccAtivo = new();
         private ComboBox       cmbDiaDbcc  = new();
         private DateTimePicker dtpHoraDbcc = new();
 
         // --- Índices ---
-        private CheckBox       chkIndicesAtivo      = new();
+        internal CheckBox       chkIndicesAtivo      = new();
         private ComboBox       cmbDiaIndices        = new();
         private DateTimePicker dtpHoraIndices       = new();
         private NumericUpDown  numThresholdAcao     = new();

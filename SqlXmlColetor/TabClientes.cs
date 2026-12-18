@@ -110,6 +110,13 @@ internal sealed class TabClientes : UserControl
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "QtdXmls",      HeaderText = "XMLs",          FillWeight = 10 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "UltimaColeta", HeaderText = "Última Coleta", FillWeight = 20 });
 
+        foreach (DataGridViewColumn c in _grid.Columns) c.SortMode = DataGridViewColumnSortMode.Programmatic;
+        _grid.ColumnHeaderMouseClick += (_, e) =>
+        {
+            var nome = _grid.Columns[e.ColumnIndex].Name;
+            if (_colOrdem == nome) _ordemDesc = !_ordemDesc; else { _colOrdem = nome; _ordemDesc = false; }
+            Recarregar();
+        };
         _grid.SelectionChanged += OnSelecaoMudou;
     }
 
@@ -353,9 +360,27 @@ internal sealed class TabClientes : UserControl
 
     // ── Recarregar ────────────────────────────────────────────────────────────
 
+    private string _colOrdem = "";
+    private bool   _ordemDesc;
+
     public void Recarregar()
     {
         var clientes = _db.ListarClientes();
+        if (_colOrdem != "")
+        {
+            var ci  = new System.Globalization.CultureInfo("pt-BR").CompareInfo;
+            var cmp = Comparer<string>.Create((a, b) => ci.Compare(a, b, System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace));
+            clientes = (_colOrdem switch
+            {
+                "CNPJ"         => _ordemDesc ? clientes.OrderByDescending(c => c.CNPJ, cmp)             : clientes.OrderBy(c => c.CNPJ, cmp),
+                "Nome"         => _ordemDesc ? clientes.OrderByDescending(c => c.Nome, cmp)             : clientes.OrderBy(c => c.Nome, cmp),
+                "QtdXmls"      => _ordemDesc ? clientes.OrderByDescending(c => c.QtdXmls)               : clientes.OrderBy(c => c.QtdXmls),
+                _              => _ordemDesc ? clientes.OrderByDescending(c => c.UltimaColeta ?? "")    : clientes.OrderBy(c => c.UltimaColeta ?? "", StringComparer.Ordinal),
+            }).ToList();
+        }
+        foreach (DataGridViewColumn c in _grid.Columns)
+            c.HeaderCell.SortGlyphDirection = c.Name == _colOrdem
+                ? (_ordemDesc ? SortOrder.Descending : SortOrder.Ascending) : SortOrder.None;
         _grid.Rows.Clear();
         foreach (var c in clientes)
         {

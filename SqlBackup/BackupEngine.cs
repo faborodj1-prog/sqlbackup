@@ -100,6 +100,8 @@ namespace SqlBackup
             _telegram = new TelegramClient(_cfg, _hoje);
             _monitor  = new MonitorClient(_cfg, _hoje);
 
+            AplicarChavesDeFuncionalidade();
+
             // EnviarIniciado removido: o evento "Iniciado" chega ao monitor com
             // _estrategia ainda no valor padrão "Simple" (AvaliarEstrategia ainda
             // não rodou), o que cria uma linha "⚠️ Alerta / Simple / Diferencial"
@@ -107,13 +109,19 @@ namespace SqlBackup
 
             // Verifica espaço em disco ANTES de qualquer operação
             // Aborta se não houver espaço mínimo configurado
-            if (!VerificarEspacoDisco()) return _resumo;
+            if (_cfg.BackupAtivo && _cfg.VerificarEspacoAtivo && !VerificarEspacoDisco()) return _resumo;
 
-            // Avalia e ajusta o Recovery Model antes de qualquer backup
-            AvaliarEstrategia();
+            // Avalia e ajusta o Recovery Model antes de qualquer backup.
+            // Com backup desativado só roda o ajuste de memória (manutenção) — sem tocar em pastas de ciclo.
+            if (_cfg.BackupAtivo) AvaliarEstrategia();
+            else
+            {
+                Logger.Info("[Chaves] Backup DESATIVADO neste servidor — nenhum backup será gerado.");
+                try { AvaliarMemoria(); } catch (Exception exMem) { Logger.Warn($"[Memória] {exMem.Message}"); }
+            }
 
             // DBCC apenas no dia/hora configurado
-            if (DeveRodarDbcc())
+            if (_cfg.ManutencaoAtiva && DeveRodarDbcc())
             {
                 var (dbccOk, resumoDbcc) = VerificarIntegridade();
                 if (!dbccOk)
@@ -136,13 +144,14 @@ namespace SqlBackup
             }
 
             // Compacta o ciclo anterior (busca T-1 até T-MAX)
-            CompactarDiaAnterior();
+            if (_cfg.BackupAtivo && _cfg.CompactarCicloAtivo) CompactarDiaAnterior();
+            else if (_cfg.BackupAtivo) Logger.Info("[Chaves] Compactação do ciclo DESATIVADA.");
 
             // Rotina do ciclo de hoje
-            BackupHoje();
+            if (_cfg.BackupAtivo) BackupHoje();
 
             // Índices no dia/hora configurado
-            if (DeveRodarIndices())
+            if (_cfg.ManutencaoAtiva && DeveRodarIndices())
             {
                 // ReorganizarIndices() agora retorna um resumo detalhado (índice por
                 // índice, ação tomada e resultado) — o mesmo nível de informação que
@@ -153,11 +162,23 @@ namespace SqlBackup
             }
 
             // Limpa ZIPs antigos — separado por pasta
-            ZipHelper.LimparAntigos(_cfg.PastaZip,        _cfg.MaxDiasZip,    excluirQuebras: true);
-            ZipHelper.LimparAntigos(_cfg.PastaZipQuebras, _cfg.MaxQuebrasZip);
+            if (_cfg.LimpezaZipAtiva)
+            {
+                ZipHelper.LimparAntigos(_cfg.PastaZip,        _cfg.MaxDiasZip,    excluirQuebras: true);
+                ZipHelper.LimparAntigos(_cfg.PastaZipQuebras, _cfg.MaxQuebrasZip);
+            }
+            else Logger.Info("[Chaves] Limpeza de ZIPs antigos DESATIVADA.");
 
             Logger.Sep();
             Logger.Ok("=== FIM DA ROTINA ===");
+
+            // Backup desativado: não gera o evento genérico "nenhuma operação" no histórico do monitor
+            // (manutenções já enviaram seus próprios eventos). Erros/alertas continuam sendo notificados.
+            if (!_cfg.BackupAtivo && !_resumo.TemErro && !_resumo.TemAlerta)
+            {
+                _status.Ok("Backup desativado neste servidor (manutenção/sincronizações ativas conforme configuração).");
+                return _resumo;
+            }
 
             // Determina TipoOperacao pela mensagem do resumo.
             // "_final_" = diferencial de fechamento antes de compactar o ciclo.
@@ -176,6 +197,28 @@ namespace SqlBackup
             else if (_resumo.TemAlerta) { _status.Alerta(_resumo.Mensagem); _telegram?.EnviarAlerta(_resumo.Mensagem, tipoOp); }
             else                        { _status.Ok(_resumo.Mensagem);     _telegram?.EnviarOk(_resumo.Mensagem,     tipoOp); }
             return _resumo;
+        }
+
+        // ================================================================
+        // CHAVES DE FUNCIONALIDADE
+        // Traduz as chaves Sim/Não para a semântica "0 = desativado" que o motor
+        // já entende nos thresholds. Aplicado em memória, DEPOIS do ConfigSync —
+        // não altera o appsettings.json.
+        // ================================================================
+        private void AplicarChavesDeFuncionalidade()
+        {
+            if (!_cfg.AlertasAtivo)
+            {
+                _cfg.ThresholdSimpleGB          = 0;
+                _cfg.ThresholdModificadoPercent = 0;
+                _cfg.AlertaEspacoLivreGB        = 0;
+                _cfg.AlertaLogsCicloGB          = 0;
+                Logger.Info("[Chaves] Alertas DESATIVADOS.");
+            }
+            if (!_cfg.ManutencaoAtiva || !_cfg.ShrinkLogAtivo) _cfg.ThresholdLogPercent    = 0;
+            if (!_cfg.ManutencaoAtiva || !_cfg.MemoriaAtiva)   _cfg.ReservaMemoriaPercent  = 0;
+            if (!_cfg.ManutencaoAtiva) Logger.Info("[Chaves] Manutenção DESATIVADA (DBCC, índices, shrink, memória).");
+            if (!_cfg.VerificarBackupAtivo) Logger.Warn("[Chaves] Verificação de backup (VERIFYONLY) DESATIVADA.");
         }
 
         // ================================================================

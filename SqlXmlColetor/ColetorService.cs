@@ -106,7 +106,8 @@ internal sealed class ColetorService : IDisposable
                         item.TryGetString("XmlAutorizado")  ?? item.TryGetString("xmlAutorizado"),
                         item.TryGetString("XmlCancelamento")  ?? item.TryGetString("xmlCancelamento"),
                         DateTime.Now.ToString("s"),
-                        DateTime.Now.ToString("s"));
+                        DateTime.Now.ToString("s"),
+                        EmissorNome: item.TryGetString("EmissorNome") ?? item.TryGetString("emissorNome") ?? "");
                     _db.UpsertXml(rec);
                     SalvarXmlEmDisco(cfg.PastaDestino, rec);
                     total++;
@@ -239,7 +240,8 @@ internal sealed class ColetorService : IDisposable
                         xmlAut,
                         xmlCanc,
                         DateTime.Now.ToString("s"),
-                        DateTime.Now.ToString("s"));
+                        DateTime.Now.ToString("s"),
+                        EmissorNome: item.TryGetString("EmissorNome") ?? item.TryGetString("emissorNome") ?? "");
                     _db.UpsertXml(rec);
                     SalvarXmlEmDisco(cfg.PastaDestino, rec);
                     total++;
@@ -252,6 +254,9 @@ internal sealed class ColetorService : IDisposable
         return total;
     }
 
+    // {PastaDestino}\{ClienteCNPJ}\vendas\{EmissorCNPJ}\Vendas\{MM_AAAA}\{chave}.xml
+    // Nota cancelada: {chave}.xml (autorizado) + {chave}-cancelamento.xml (evento).
+    // Arquivos são regravados quando o conteúdo muda (Pendente→Autorizado, Autorizado→Cancelado).
     private static void SalvarXmlEmDisco(string pasta, XmlRecord rec)
     {
         if (string.IsNullOrWhiteSpace(pasta)) return;
@@ -260,24 +265,32 @@ internal sealed class ColetorService : IDisposable
 
         try
         {
-            // {Pasta}\{CNPJ}\{Tipo}\{AAAA-MM}\{chave}.xml
-            var mesAno = string.Empty;
-            if (!string.IsNullOrEmpty(rec.DataEmissao) && DateTime.TryParse(rec.DataEmissao, out var dt))
-                mesAno = dt.ToString("yyyy-MM");
-            else
-                mesAno = DateTime.Today.ToString("yyyy-MM");
+            var mesAno = DateTime.TryParse(rec.DataEmissao, out var dt)
+                ? $"{dt:MM}_{dt:yyyy}"
+                : $"{DateTime.Today:MM}_{DateTime.Today:yyyy}";
 
-            var cnpj = string.IsNullOrWhiteSpace(rec.ClienteCNPJ) ? "SEM_CNPJ" : rec.ClienteCNPJ;
-            var tipo = string.IsNullOrWhiteSpace(rec.Tipo) ? "NFC-e" : rec.Tipo;
-            var dir  = Path.Combine(pasta, cnpj, tipo, mesAno);
+            var clienteCnpj   = string.IsNullOrWhiteSpace(rec.ClienteCNPJ) ? "SEM_CNPJ" : NormCnpj(rec.ClienteCNPJ);
+            // Extrai CNPJ do emissor da chave (posições 7-20, base 1 = índice 6, length 14)
+            var emissorCnpj   = rec.Chave.Length >= 20 ? rec.Chave.Substring(6, 14) : clienteCnpj;
+
+            var dir  = Path.Combine(pasta, clienteCnpj, "vendas", emissorCnpj, "Vendas", mesAno);
             Directory.CreateDirectory(dir);
 
-            var path = Path.Combine(dir, rec.Chave + ".xml");
-            if (!File.Exists(path))
-                File.WriteAllText(path, xml, System.Text.Encoding.UTF8);
+            GravarSeMudou(Path.Combine(dir, rec.Chave + ".xml"), xml);
+            if (!string.IsNullOrWhiteSpace(rec.XmlCancelamento) && rec.XmlAutorizado != null)
+                GravarSeMudou(Path.Combine(dir, rec.Chave + "-cancelamento.xml"), rec.XmlCancelamento);
         }
         catch { /* ignora — não crítico */ }
     }
+
+    private static void GravarSeMudou(string path, string conteudo)
+    {
+        var bytes = System.Text.Encoding.UTF8.GetBytes(conteudo);
+        if (File.Exists(path) && new FileInfo(path).Length == bytes.Length) return;
+        File.WriteAllBytes(path, bytes);
+    }
+
+    private static string NormCnpj(string s) => new string(s.Where(char.IsDigit).ToArray());
 
     private async Task AtualizarRetencaoRenderAsync(ConfigRecord cfg)
     {

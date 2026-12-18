@@ -205,6 +205,20 @@ namespace SqlBackup
                 if (_cfg.MaxDiasAnteriores > 0)
                     backup["MaxDiasAnteriores"] = _cfg.MaxDiasAnteriores;
 
+                // ── Chaves de funcionalidade ──────────────────────────
+                backup["BackupAtivo"] = _cfg.BackupAtivo;
+                backup["CompactarCicloAtivo"] = _cfg.CompactarCicloAtivo;
+                backup["LimpezaZipAtiva"] = _cfg.LimpezaZipAtiva;
+                backup["VerificarBackupAtivo"] = _cfg.VerificarBackupAtivo;
+                backup["VerificarEspacoAtivo"] = _cfg.VerificarEspacoAtivo;
+                backup["ManutencaoAtiva"] = _cfg.ManutencaoAtiva;
+                backup["ShrinkLogAtivo"] = _cfg.ShrinkLogAtivo;
+                backup["MemoriaAtiva"] = _cfg.MemoriaAtiva;
+                backup["AlertasAtivo"] = _cfg.AlertasAtivo;
+                backup["XmlSyncAtivo"] = _cfg.XmlSyncAtivo;
+                backup["AppConfigSyncAtivo"] = _cfg.AppConfigSyncAtivo;
+                backup["AutoUpdateAtivo"] = _cfg.AutoUpdateAtivo;
+
                 var novoJson = node.ToJsonString(
                     new JsonSerializerOptions { WriteIndented = true });
                 File.WriteAllText(caminhoJson, novoJson, Encoding.UTF8);
@@ -310,6 +324,20 @@ namespace SqlBackup
 
             if (r.MaxDiasAnteriores > 0)
                 _cfg.MaxDiasAnteriores = r.MaxDiasAnteriores;
+
+            // ── Chaves de funcionalidade (Sim/Não) ───────────────
+            if (r.BackupAtivo.HasValue) _cfg.BackupAtivo = r.BackupAtivo.Value;
+            if (r.CompactarCicloAtivo.HasValue) _cfg.CompactarCicloAtivo = r.CompactarCicloAtivo.Value;
+            if (r.LimpezaZipAtiva.HasValue) _cfg.LimpezaZipAtiva = r.LimpezaZipAtiva.Value;
+            if (r.VerificarBackupAtivo.HasValue) _cfg.VerificarBackupAtivo = r.VerificarBackupAtivo.Value;
+            if (r.VerificarEspacoAtivo.HasValue) _cfg.VerificarEspacoAtivo = r.VerificarEspacoAtivo.Value;
+            if (r.ManutencaoAtiva.HasValue) _cfg.ManutencaoAtiva = r.ManutencaoAtiva.Value;
+            if (r.ShrinkLogAtivo.HasValue) _cfg.ShrinkLogAtivo = r.ShrinkLogAtivo.Value;
+            if (r.MemoriaAtiva.HasValue) _cfg.MemoriaAtiva = r.MemoriaAtiva.Value;
+            if (r.AlertasAtivo.HasValue) _cfg.AlertasAtivo = r.AlertasAtivo.Value;
+            if (r.XmlSyncAtivo.HasValue) _cfg.XmlSyncAtivo = r.XmlSyncAtivo.Value;
+            if (r.AppConfigSyncAtivo.HasValue) _cfg.AppConfigSyncAtivo = r.AppConfigSyncAtivo.Value;
+            if (r.AutoUpdateAtivo.HasValue) _cfg.AutoUpdateAtivo = r.AutoUpdateAtivo.Value;
         }
     }
 
@@ -349,6 +377,19 @@ namespace SqlBackup
         public int           MaxDiasZip                 { get; set; }
         public int           MaxQuebrasZip              { get; set; }
         public int           MaxDiasAnteriores          { get; set; }
+        // Chaves de funcionalidade (null = não definido; não sobrescreve o local)
+        public bool?         BackupAtivo                { get; set; }
+        public bool?         CompactarCicloAtivo        { get; set; }
+        public bool?         LimpezaZipAtiva            { get; set; }
+        public bool?         VerificarBackupAtivo       { get; set; }
+        public bool?         VerificarEspacoAtivo       { get; set; }
+        public bool?         ManutencaoAtiva            { get; set; }
+        public bool?         ShrinkLogAtivo             { get; set; }
+        public bool?         MemoriaAtiva               { get; set; }
+        public bool?         AlertasAtivo               { get; set; }
+        public bool?         XmlSyncAtivo               { get; set; }
+        public bool?         AppConfigSyncAtivo         { get; set; }
+        public bool?         AutoUpdateAtivo            { get; set; }
         public DateTime      UpdatedAt                  { get; set; }
     }
 }

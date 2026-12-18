@@ -13,7 +13,7 @@ IHost host = Host.CreateDefaultBuilder(args)
     .ConfigureAppConfiguration((_, config) =>
         config
             .SetBasePath(AppContext.BaseDirectory)
-            .AddJsonFile("appsettings.json", optional: true, reloadOnChange: false))
+            .AddJsonFile("appsettings.json", optional: true, reloadOnChange: true))
     .ConfigureServices(services =>
         services.AddHostedService<BackupWorker>())
     .ConfigureLogging(logging =>

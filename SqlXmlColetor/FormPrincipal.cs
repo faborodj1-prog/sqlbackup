@@ -14,6 +14,9 @@ public sealed class FormPrincipal : Form
     private readonly NotifyIcon  _tray;
     private readonly ContextMenuStrip _trayMenu = new();
 
+    // ── Painel web local ──────────────────────────────────────────────────────
+    private readonly LocalWebServer _webServer;
+
     // ── Status bar ───────────────────────────────────────────────────────────
     private readonly StatusStrip  _strip     = new();
     private readonly ToolStripStatusLabel _lblStatus    = new();
@@ -28,7 +31,9 @@ public sealed class FormPrincipal : Form
 
     public FormPrincipal()
     {
-        _svc         = new ColetorService(_db);
+        _svc       = new ColetorService(_db);
+        _webServer = new LocalWebServer(_db, _svc);
+        _webServer.Start();
         _tabClientes = new TabClientes(_db, _svc);
         _tabDocs     = new TabDocumentos(_db);
         _tabConfig   = new TabConfig(_db, _svc);
@@ -42,15 +47,15 @@ public sealed class FormPrincipal : Form
         _tray = new NotifyIcon
         {
             Icon    = SystemIcons.Information,
-            Text    = "SqlXml Coletor",
+            Text    = "XML Coletor",
             Visible = true,
         };
         ConstruirMenuTray();
         _tray.DoubleClick     += (_, _) => MostrarJanela();
-        _tray.BalloonTipTitle  = "SqlXml Coletor";
+        _tray.BalloonTipTitle  = "XML Coletor";
 
         // ── Form ─────────────────────────────────────────────────────────────
-        Text            = "SqlXml Coletor — NF-e / NFC-e";
+        Text            = "XML Coletor — NF-e / NFC-e";
         Size            = new Size(1100, 680);
         MinimumSize     = new Size(800, 500);
         StartPosition   = FormStartPosition.CenterScreen;
@@ -99,7 +104,7 @@ public sealed class FormPrincipal : Form
             {
                 e.Cancel = true;
                 Hide();
-                _tray.ShowBalloonTip(2000, "SqlXml Coletor", "Rodando em segundo plano.", ToolTipIcon.Info);
+                _tray.ShowBalloonTip(2000, "XML Coletor", "Rodando em segundo plano.", ToolTipIcon.Info);
             }
         };
 
@@ -119,15 +124,18 @@ public sealed class FormPrincipal : Form
     private void ConstruirMenuTray()
     {
         var itAbrir    = new ToolStripMenuItem("Abrir");
+        var itPainel   = new ToolStripMenuItem("🌐 Painel Web (localhost:5100)");
         var itColetar  = new ToolStripMenuItem("Coletar agora");
         var itSep      = new ToolStripSeparator();
         var itFechar   = new ToolStripMenuItem("Fechar");
 
         itAbrir.Click   += (_, _) => MostrarJanela();
         itColetar.Click += async (_, _) => await _svc.ColetarAgora();
+        itPainel.Click  += (_, _) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            { FileName = $"http://localhost:{LocalWebServer.Port}", UseShellExecute = true });
         itFechar.Click  += (_, _) => { _tray.Visible = false; Application.Exit(); };
 
-        _trayMenu.Items.AddRange(new ToolStripItem[] { itAbrir, itColetar, itSep, itFechar });
+        _trayMenu.Items.AddRange(new ToolStripItem[] { itAbrir, itPainel, itColetar, itSep, itFechar });
         _tray.ContextMenuStrip = _trayMenu;
     }
 
@@ -158,7 +166,7 @@ public sealed class FormPrincipal : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { _svc.Dispose(); _tray.Dispose(); _trayMenu.Dispose(); }
+        if (disposing) { _webServer.Stop(); _svc.Dispose(); _tray.Dispose(); _trayMenu.Dispose(); }
         base.Dispose(disposing);
     }
 }

@@ -43,6 +43,22 @@ namespace SqlBackupConfig
         public int    ThresholdFragmentacao { get; set; } = 20;  // % mínimo para agir
         public int    ThresholdRebuild      { get; set; } = 30;  // % para usar REBUILD
 
+        // ── Chaves de funcionalidade (Sim/Não) — padrão: tudo ligado ──
+        // Espelham BackupConfig no motor. DBCC e Índices seguem ligados/desligados
+        // pelo dia vazio (DiaSemanaDbcc / DiaSemanaIndices).
+        public bool BackupAtivo          { get; set; } = true;
+        public bool CompactarCicloAtivo  { get; set; } = true;
+        public bool LimpezaZipAtiva      { get; set; } = true;
+        public bool VerificarBackupAtivo { get; set; } = true;
+        public bool VerificarEspacoAtivo { get; set; } = true;
+        public bool ManutencaoAtiva      { get; set; } = true;
+        public bool ShrinkLogAtivo       { get; set; } = true;
+        public bool MemoriaAtiva         { get; set; } = true;
+        public bool AlertasAtivo         { get; set; } = true;
+        public bool ConfigRemotaAtiva    { get; set; } = true;
+        public bool AppConfigSyncAtivo   { get; set; } = true;
+        public bool AutoUpdateAtivo      { get; set; } = true;
+
         // Retenção
         public int MaxDiasAnteriores { get; set; } = 10;
         public int MaxDiasZip        { get; set; } = 5;
@@ -56,21 +72,21 @@ namespace SqlBackupConfig
         public string TaskName     { get; set; } = "SqlBackup-Rotina";
         public string ServiceName  { get; set; } = "SqlBackupService";
         // Monitor via Telegram Bot
-        public bool   TelegramAtivo  { get; set; } = false;
+        public bool   TelegramAtivo  { get; set; } = true;
         public string TelegramToken  { get; set; } = "";
         public string TelegramChatId { get; set; } = "";
 
         // Monitor de XMLs (NF-e / NFC-e)
         public string XmlMonitorUrl             { get; set; } = "";
         public string XmlMonitorApiKey          { get; set; } = "";
-        public bool   XmlSyncAtivo              { get; set; } = false;
+        public bool   XmlSyncAtivo              { get; set; } = true;
         public int    XmlSyncIntervalMinutos    { get; set; } = 15;
         public string XmlSyncDataInicio         { get; set; } = "";   // "yyyy-MM-dd"; vazio = últimos 3 meses
         public int    XmlSyncLimitePorRodada    { get; set; } = 500;
         public int    XmlSyncRetencaoDias       { get; set; } = 15;
 
         // Monitor remoto legado (mantido para compatibilidade de configs antigas)
-        public bool   MonitorAtivo   { get; set; } = false;
+        public bool   MonitorAtivo   { get; set; } = true;
         public string MonitorUrl     { get; set; } = "";
         public string MonitorApiKey  { get; set; } = "";
         public string MonitorCliente { get; set; } = "";

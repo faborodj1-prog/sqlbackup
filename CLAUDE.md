@@ -265,6 +265,43 @@ Esses valores são editáveis — servem apenas para agilizar a configuração i
 
 ---
 
+## 2e. XML Coletor (ex-"SqlXml Coletor") — Pesquisa e Relatórios
+
+> **Nome**: só o nome *visível* mudou para **XML Coletor** (janela, bandeja, painel web, Product/AssemblyTitle).
+> O executável continua `SqlXmlColetor.exe`, a pasta `%AppData%\SqlXmlColetor`, o mutex e a chave de autostart — o auto-update
+> (`updater.ps1`, ZIP `sqlxmlcoletor-X.X.X.X.zip`) depende desses nomes. NÃO renomear o exe sem migrar o updater.
+
+**CNPJ do cliente sempre só com dígitos** (`ColetorDb.Digitos`). Antes, `Clientes` recebia o CNPJ formatado (lista do monitor) e,
+em paralelo, só dígitos (vindo dos XMLs) → clientes duplicados no seletor. `NormalizarCnpjs()` roda no `Inicializar()`
+(mescla/apaga duplicatas em `Clientes`/`ClienteConfig` e normaliza `Xmls.ClienteCNPJ`); `UpsertXml` e
+`SincronizarClientesExternos` já gravam normalizado.
+
+**Pesquisa** (painel web `fBusca`, aba Documentos WinForms, página de Relatórios): casa nome/CNPJ do **cliente OU do emissor**,
+sem acento/caixa (função SQLite `norm()`). `ColetorDb.ListarClientesComEmissores(busca)` → endpoint `/api/busca?q=`.
+Regras: cliente casou → todos os emissores dele; só um emissor casou → apenas esse(s). Cliente com **um único emissor** vem
+com o emissor já selecionado (filtro some, vira etiqueta "Emissor único"). JS compartilhado: `criarBusca()` em
+`LocalWebServer.Relatorios.cs` (escolha manual do usuário permanece; seleção automática da pesquisa é desfeita ao limpar).
+
+**Ordenação por cabeçalho**: clique em qualquer coluna (A-Z / Z-A, sem acento/caixa; número, data e valor ordenam como tal). Painel web: no servidor (`Ordenar()` em `LocalWebServer.cs`, params `sort`/`dir` de `/api/xmls`) para valer em todas as páginas. Abas Documentos e Clientes (WinForms): `OrdenarPor()` / `Recarregar()`; a aba Documentos ordena a própria lista `_resultados` para manter o vínculo linha→registro dos botões de baixar.
+
+**Relatórios** (`http://localhost:5100/relatorios`, botão "📊 Relatórios" no painel e na aba Documentos): modelo do sistema
+Infototal — Analítico, Sintético, Dia a Dia, Dia a Dia Sintético, Agrupado por Item. Saídas: tela, impressão, **PDF** (PDFsharp-GDI),
+**Excel** (.xlsx escrito à mão, sem dependência; números reais). Arquitetura em `SqlXmlColetor\Relatorios\`:
+
+| Arquivo | Papel |
+|---|---|
+| `DocFiscal.cs` | `NfeParser.Ler(XmlRecord)` — itens, CFOP, CST/CSOSN, pagamentos (troco sai do dinheiro), destinatário |
+| `RelatorioModelo.cs` | blocos neutros (`RCabecalho/RSecao/RPares/RTabela/RNota`) — o relatório é montado UMA vez |
+| `RelatorioBuilder.cs` | filtros + os 5 relatórios; 1 seção por **emitente** (como rodar o relatório de cada empresa) |
+| `RenderHtml.cs` / `RenderPdf.cs` / `RenderXlsx.cs` | desenham os blocos |
+
+Regras de negócio: Total Geral = Normal + Cancelado; canceladas aparecem como `cancelamento` nos itens e em "Cancelados" no
+sintético; **inutilizadas ficam de fora**; Formas de Pagamento e "total por CFOP" só de NFC-e/itens **não cancelados**;
+docs sem XML local ficam fora e geram aviso. Filtros: período, cliente, pesquisa, destinatário, modelo, intervalo e emitente
+por NFC-e/NF-e. Não há "Usuário" (não vem no XML) nem S@T (descontinuado).
+
+---
+
 ## 3. BackupConfig — Campos Críticos
 
 ```csharp

@@ -139,6 +139,53 @@ await using (var conn = new NpgsqlConnection(connStr))
         );
         CREATE INDEX IF NOT EXISTS idx_ac_cnpj ON ""AppConfigs""(""ClienteCNPJ"");
     ");
+
+    // ── Tabela de XMLs fiscais (NF-e / NFC-e) ────────────────────────────────
+    await conn.ExecuteAsync(@"
+        CREATE TABLE IF NOT EXISTS ""Xmls"" (
+            ""Chave""           TEXT PRIMARY KEY,
+            ""ClienteCNPJ""     TEXT NOT NULL DEFAULT '',
+            ""ClienteNome""     TEXT NOT NULL DEFAULT '',
+            ""EmissorCNPJ""     TEXT NOT NULL DEFAULT '',
+            ""EmissorNome""     TEXT NOT NULL DEFAULT '',
+            ""Tipo""            TEXT NOT NULL DEFAULT 'NFC-e',
+            ""Status""          TEXT NOT NULL DEFAULT 'Autorizado',
+            ""Numero""          INTEGER,
+            ""DataEmissao""     DATE,
+            ""XmlAutorizado""   TEXT,
+            ""XmlCancelamento"" TEXT,
+            ""AtualizadoEm""    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE INDEX IF NOT EXISTS idx_xml_cnpj     ON ""Xmls""(""ClienteCNPJ"");
+        CREATE INDEX IF NOT EXISTS idx_xml_emissor  ON ""Xmls""(""EmissorCNPJ"");
+        CREATE INDEX IF NOT EXISTS idx_xml_data     ON ""Xmls""(""DataEmissao"" DESC);
+        CREATE INDEX IF NOT EXISTS idx_xml_tipo     ON ""Xmls""(""Tipo"");
+        CREATE INDEX IF NOT EXISTS idx_xml_status   ON ""Xmls""(""Status"");
+    ");
+
+    // Migration para tabelas Xmls já existentes sem EmissorCNPJ/EmissorNome/Valor
+    await conn.ExecuteAsync(@"
+        ALTER TABLE ""Xmls""
+            ADD COLUMN IF NOT EXISTS ""EmissorCNPJ"" TEXT NOT NULL DEFAULT '',
+            ADD COLUMN IF NOT EXISTS ""EmissorNome"" TEXT NOT NULL DEFAULT '',
+            ADD COLUMN IF NOT EXISTS ""Valor""       NUMERIC;
+    ");
+
+    // Backfill (idempotente, sem upload): emissor = CNPJ embutido na chave de acesso (posições 7-20)
+    await conn.ExecuteAsync(@"
+        UPDATE ""Xmls"" SET ""EmissorCNPJ"" = substr(""Chave"", 7, 14)
+        WHERE ""EmissorCNPJ"" = '' AND length(""Chave"") = 44 AND substr(""Chave"", 7, 14) ~ '^[0-9]{14}$';
+    ");
+
+    // ── Tabela de configuração do XmlSync ────────────────────────────────────
+    await conn.ExecuteAsync(@"
+        CREATE TABLE IF NOT EXISTS ""XmlsConfig"" (
+            ""Id""                     INTEGER PRIMARY KEY DEFAULT 1,
+            ""XmlSyncIntervalMinutos"" INTEGER NOT NULL DEFAULT 15,
+            ""RetencaoDias""           INTEGER NOT NULL DEFAULT 15
+        );
+        INSERT INTO ""XmlsConfig"" (""Id"") VALUES (1) ON CONFLICT DO NOTHING;
+    ");
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -674,10 +721,318 @@ app.MapGet("/api/versao", () =>
     return Results.Ok(new { versao, url });
 });
 
+// ════════════════════════════════════════════════════════════════════════════
+// POST /api/xml — recebe XML fiscal do SqlBackupWorker (XmlSync.cs)
+// Header: X-Api-Key
+// ════════════════════════════════════════════════════════════════════════════
+app.MapPost("/api/xml", async (HttpContext ctx) =>
+{
+    if (!ctx.Request.Headers.TryGetValue("X-Api-Key", out var key) || key != apiKey)
+        return Results.Unauthorized();
+
+    var payload = await ctx.Request.ReadFromJsonAsync<XmlPayloadIn>();
+    if (payload is null || string.IsNullOrWhiteSpace(payload.Chave))
+        return Results.BadRequest("Chave obrigatória.");
+
+    await using var conn = new NpgsqlConnection(connStr);
+    await conn.ExecuteAsync(@"
+        INSERT INTO ""Xmls"" (""Chave"",""ClienteCNPJ"",""ClienteNome"",""EmissorCNPJ"",""EmissorNome"",
+            ""Tipo"",""Status"",""Numero"",""DataEmissao"",""XmlAutorizado"",""XmlCancelamento"",""Valor"",""AtualizadoEm"")
+        VALUES (@Chave,@ClienteCnpj,@ClienteNome,@EmissoresCnpj,@EmissoresNome,
+            @Tipo,@Status,@Numero,@DataEmissao,@XmlAutorizado,@XmlCancelamento,@Valor,NOW())
+        ON CONFLICT (""Chave"") DO UPDATE SET
+            ""Status""          = EXCLUDED.""Status"",
+            ""XmlAutorizado""   = EXCLUDED.""XmlAutorizado"",
+            ""XmlCancelamento"" = EXCLUDED.""XmlCancelamento"",
+            ""Valor""           = COALESCE(EXCLUDED.""Valor"", ""Xmls"".""Valor""),
+            ""ClienteCNPJ""     = CASE WHEN EXCLUDED.""ClienteCNPJ"" <> '' THEN EXCLUDED.""ClienteCNPJ"" ELSE ""Xmls"".""ClienteCNPJ"" END,
+            ""ClienteNome""     = CASE WHEN EXCLUDED.""ClienteNome"" <> '' THEN EXCLUDED.""ClienteNome"" ELSE ""Xmls"".""ClienteNome"" END,
+            ""EmissorCNPJ""     = CASE WHEN EXCLUDED.""EmissorCNPJ"" <> '' THEN EXCLUDED.""EmissorCNPJ"" ELSE ""Xmls"".""EmissorCNPJ"" END,
+            ""EmissorNome""     = CASE WHEN EXCLUDED.""EmissorNome"" <> '' THEN EXCLUDED.""EmissorNome"" ELSE ""Xmls"".""EmissorNome"" END,
+            ""AtualizadoEm""    = NOW()",
+        new {
+            payload.Chave, payload.ClienteCnpj, payload.ClienteNome,
+            EmissoresCnpj = payload.EmissoresCnpj ?? "",
+            EmissoresNome = payload.EmissoresNome ?? "",
+            payload.Tipo, payload.Status, payload.Numero,
+            DataEmissao = string.IsNullOrEmpty(payload.DataEmissao) ? (DateTime?)null
+                        : DateTime.Parse(payload.DataEmissao),
+            payload.XmlAutorizado, payload.XmlCancelamento,
+            payload.Valor
+        });
+
+    return Results.Ok(new { ok = true });
+});
+
+// ════════════════════════════════════════════════════════════════════════════
+// POST /api/xml/indice — o que o monitor já tem para uma lista de chaves (até 1000)
+// Usado pelo XmlSync para subir só o que falta/diverge (sem reenviar histórico já correto).
+// Header: X-Api-Key   Body: { "chaves": ["...", ...] }
+// ════════════════════════════════════════════════════════════════════════════
+app.MapPost("/api/xml/indice", async (HttpContext ctx) =>
+{
+    if (!ctx.Request.Headers.TryGetValue("X-Api-Key", out var key) || key != apiKey)
+        return Results.Unauthorized();
+
+    var req    = await ctx.Request.ReadFromJsonAsync<XmlIndiceIn>();
+    var chaves = (req?.Chaves ?? Array.Empty<string>()).Where(c => !string.IsNullOrWhiteSpace(c)).Distinct().Take(1000).ToArray();
+    if (chaves.Length == 0) return Results.Ok(Array.Empty<object>());
+
+    await using var conn = new NpgsqlConnection(connStr);
+    var rows = await conn.QueryAsync(@"
+        SELECT ""Chave""       AS ""chave"",
+               ""Status""      AS ""status"",
+               ""ClienteCNPJ"" AS ""clienteCnpj"",
+               ""EmissorCNPJ"" AS ""emissorCnpj"",
+               (""XmlAutorizado""   IS NOT NULL AND length(""XmlAutorizado"")   > 100) AS ""temXml"",
+               (""XmlCancelamento"" IS NOT NULL AND length(""XmlCancelamento"") > 100) AS ""temCanc"",
+               (""Valor"" IS NOT NULL) AS ""temValor""
+        FROM ""Xmls"" WHERE ""Chave"" = ANY(@chaves)", new { chaves });
+    return Results.Ok(rows);
+});
+
+// ════════════════════════════════════════════════════════════════════════════
+// POST /api/xml/limpar-invalidos — remove registros cuja chave não é uma chave de acesso (44 posições),
+// ex.: chaves antigas com prefixo "NFe" gravadas por versões anteriores do Worker.
+// Header: X-Api-Key   Query: confirmar=true (sem isso só conta, não apaga)
+// ════════════════════════════════════════════════════════════════════════════
+app.MapPost("/api/xml/limpar-invalidos", async (HttpContext ctx, bool confirmar = false) =>
+{
+    if (!ctx.Request.Headers.TryGetValue("X-Api-Key", out var key) || key != apiKey)
+        return Results.Unauthorized();
+
+    await using var conn = new NpgsqlConnection(connStr);
+    if (!confirmar)
+    {
+        var n = await conn.ExecuteScalarAsync<int>(@"SELECT COUNT(*) FROM ""Xmls"" WHERE length(""Chave"") <> 44");
+        return Results.Ok(new { removidos = 0, seriamRemovidos = n, confirmar = false });
+    }
+    var del = await conn.ExecuteAsync(@"DELETE FROM ""Xmls"" WHERE length(""Chave"") <> 44");
+    return Results.Ok(new { removidos = del, confirmar = true });
+});
+
+// ════════════════════════════════════════════════════════════════════════════
+// GET /api/xml/config — intervalo e retenção (usado pelo XmlSync para override)
+// Header: X-Api-Key
+// ════════════════════════════════════════════════════════════════════════════
+app.MapGet("/api/xml/config", async (HttpContext ctx) =>
+{
+    if (!ctx.Request.Headers.TryGetValue("X-Api-Key", out var key) || key != apiKey)
+        return Results.Unauthorized();
+
+    await using var conn = new NpgsqlConnection(connStr);
+    var cfg = await conn.QueryFirstOrDefaultAsync<XmlsConfigRow>(
+        @"SELECT ""XmlSyncIntervalMinutos"" AS XmlSyncIntervalMinutos,
+                 ""RetencaoDias"" AS RetencaoDias
+          FROM ""XmlsConfig"" WHERE ""Id"" = 1");
+    return Results.Ok(new {
+        xmlSyncIntervalMinutos = cfg?.XmlSyncIntervalMinutos ?? 15,
+        retencaoDias           = cfg?.RetencaoDias ?? 15
+    });
+});
+
+// ════════════════════════════════════════════════════════════════════════════
+// PUT /api/xml/config — atualiza intervalo e retenção
+// Header: X-Admin-Password
+// ════════════════════════════════════════════════════════════════════════════
+app.MapPut("/api/xml/config", async (HttpContext ctx) =>
+{
+    var adminPw = Environment.GetEnvironmentVariable("ADMIN_PASSWORD") ?? "";
+    if (!ctx.Request.Headers.TryGetValue("X-Admin-Password", out var pw) || pw != adminPw)
+        return Results.Unauthorized();
+
+    var body = await ctx.Request.ReadFromJsonAsync<XmlsConfigPayload>();
+    if (body is null) return Results.BadRequest();
+
+    await using var conn = new NpgsqlConnection(connStr);
+    await conn.ExecuteAsync(@"
+        UPDATE ""XmlsConfig"" SET
+            ""XmlSyncIntervalMinutos"" = @interval,
+            ""RetencaoDias""           = @retencao
+        WHERE ""Id"" = 1",
+        new { interval = body.XmlSyncIntervalMinutos, retencao = body.RetencaoDias });
+    return Results.Ok(new { ok = true });
+});
+
+// ════════════════════════════════════════════════════════════════════════════
+// GET /api/xml/clientes — lista clientes distintos nos XMLs
+// Header: X-Admin-Password (opcional quando ADMIN_PASSWORD não está definido)
+// ════════════════════════════════════════════════════════════════════════════
+app.MapGet("/api/xml/clientes", async (HttpContext ctx) =>
+{
+    var adminPw = Environment.GetEnvironmentVariable("ADMIN_PASSWORD") ?? "";
+    if (!string.IsNullOrEmpty(adminPw))
+    {
+        if (!ctx.Request.Headers.TryGetValue("X-Admin-Password", out var pw) || pw != adminPw)
+            return Results.Unauthorized();
+    }
+    await using var conn = new NpgsqlConnection(connStr);
+    var rows = await conn.QueryAsync(@"
+        SELECT cnpj, MAX(nome) AS nome
+        FROM (
+            SELECT ""ClienteCNPJ"" AS cnpj, MAX(""ClienteNome"") AS nome
+            FROM ""BackupLogs"" WHERE ""ClienteCNPJ"" <> '' GROUP BY ""ClienteCNPJ""
+            UNION
+            SELECT ""ClienteCNPJ"", MAX(""ClienteNome"")
+            FROM ""Xmls"" WHERE ""ClienteCNPJ"" <> '' GROUP BY ""ClienteCNPJ""
+        ) t
+        GROUP BY cnpj
+        ORDER BY MAX(nome)");
+    return Results.Ok(rows);
+});
+
+// ════════════════════════════════════════════════════════════════════════════
+// GET /api/xmls — lista XMLs com filtros (para o SqlXmlColetor e dashboard)
+// Header: X-Admin-Password (opcional quando ADMIN_PASSWORD não está definido)
+// Query: mes, ano, de, ate, tipo, status, cnpj, busca, pagina, limit (100/pág default)
+// ════════════════════════════════════════════════════════════════════════════
+app.MapGet("/api/xmls", async (HttpContext ctx,
+    int? mes = null, int? ano = null,
+    string? de = null, string? ate = null,
+    string? tipo = null, string? status = null,
+    string? cnpj = null, string? busca = null,
+    int pagina = 1, int limit = 100) =>
+{
+    var adminPw = Environment.GetEnvironmentVariable("ADMIN_PASSWORD") ?? "";
+    if (!string.IsNullOrEmpty(adminPw))
+    {
+        if (!ctx.Request.Headers.TryGetValue("X-Admin-Password", out var pw) || pw != adminPw)
+            return Results.Unauthorized();
+    }
+
+    var pageSize = Math.Clamp(limit, 1, 500);
+    var where = new List<string>();
+    var parms = new Dapper.DynamicParameters();
+
+    if (mes is not null) { where.Add(@"EXTRACT(MONTH FROM ""DataEmissao"") = @mes"); parms.Add("mes", mes); }
+    if (ano is not null) { where.Add(@"EXTRACT(YEAR  FROM ""DataEmissao"") = @ano"); parms.Add("ano", ano); }
+    if (!string.IsNullOrEmpty(de)  && DateTime.TryParse(de,  out var dtDe))  { where.Add(@"""DataEmissao"" >= @de");  parms.Add("de",  dtDe); }
+    if (!string.IsNullOrEmpty(ate) && DateTime.TryParse(ate, out var dtAte)) { where.Add(@"""DataEmissao"" <= @ate"); parms.Add("ate", dtAte.AddDays(1).AddSeconds(-1)); }
+    if (!string.IsNullOrEmpty(tipo))   { where.Add(@"""Tipo""   = @tipo");   parms.Add("tipo",   tipo); }
+    if (!string.IsNullOrEmpty(status)) { where.Add(@"""Status"" = @status"); parms.Add("status", status); }
+    if (!string.IsNullOrEmpty(cnpj))   { where.Add(@"""ClienteCNPJ"" = @cnpj"); parms.Add("cnpj", cnpj); }
+    if (!string.IsNullOrEmpty(busca))
+    {
+        var bNorm = new string(busca.Where(char.IsDigit).ToArray());
+        if (bNorm.Length >= 3)
+        {
+            where.Add(@"(""ClienteCNPJ"" LIKE @busca OR LOWER(""ClienteNome"") LIKE LOWER(@buscaNome))");
+            parms.Add("busca",     $"%{bNorm}%");
+            parms.Add("buscaNome", $"%{busca.Trim()}%");
+        }
+        else
+        {
+            where.Add(@"LOWER(""ClienteNome"") LIKE LOWER(@buscaNome)");
+            parms.Add("buscaNome", $"%{busca.Trim()}%");
+        }
+    }
+
+    var wSql   = where.Count > 0 ? "WHERE " + string.Join(" AND ", where) : "";
+    parms.Add("lim",    pageSize);
+    parms.Add("offset", (pagina - 1) * pageSize);
+
+    await using var conn = new NpgsqlConnection(connStr);
+    var total  = await conn.ExecuteScalarAsync<int>($@"SELECT COUNT(*) FROM ""Xmls"" {wSql}", parms);
+    var items  = await conn.QueryAsync($@"
+        SELECT ""Chave"",""ClienteCNPJ"",""ClienteNome"",""EmissorCNPJ"",""EmissorNome"",
+               ""Tipo"",""Status"",""Numero"",""DataEmissao"",""Valor"",""AtualizadoEm""
+        FROM ""Xmls"" {wSql}
+        ORDER BY ""DataEmissao"" DESC
+        LIMIT @lim OFFSET @offset", parms);
+
+    return Results.Ok(new {
+        total,
+        paginas = (int)Math.Ceiling((double)total / pageSize),
+        pagina,
+        items
+    });
+});
+
+// ════════════════════════════════════════════════════════════════════════════
+// GET /api/xmls/{chave}/download — retorna o XML de uma chave
+// Header: X-Admin-Password
+// ════════════════════════════════════════════════════════════════════════════
+app.MapGet("/api/xmls/{chave}/download", async (HttpContext ctx, string chave) =>
+{
+    var adminPw = Environment.GetEnvironmentVariable("ADMIN_PASSWORD") ?? "";
+    if (!ctx.Request.Headers.TryGetValue("X-Admin-Password", out var pw) || pw != adminPw)
+        return Results.Unauthorized();
+
+    await using var conn = new NpgsqlConnection(connStr);
+    var row = await conn.QueryFirstOrDefaultAsync(
+        @"SELECT ""Status"",""XmlAutorizado"",""XmlCancelamento""
+          FROM ""Xmls"" WHERE ""Chave"" = @c", new { c = chave });
+    if (row is null) return Results.NotFound();
+
+    var xml = (row.Status == "Cancelado" && row.XmlCancelamento != null)
+            ? (string)row.XmlCancelamento
+            : (string?)row.XmlAutorizado;
+    if (xml is null) return Results.NotFound("XML não disponível.");
+    return Results.Content(xml, "application/xml");
+});
+
+// ── Limpeza automática dos XMLs antigos (1× por dia) ────────────────────────
+_ = Task.Run(async () =>
+{
+    await Task.Delay(TimeSpan.FromMinutes(10)); // aguarda startup
+    while (true)
+    {
+        try
+        {
+            await using var conn = new NpgsqlConnection(connStr);
+            var retencao = await conn.ExecuteScalarAsync<int>(
+                @"SELECT ""RetencaoDias"" FROM ""XmlsConfig"" WHERE ""Id"" = 1");
+            if (retencao > 0)
+            {
+                var deletados = await conn.ExecuteAsync(
+                    @"DELETE FROM ""Xmls"" WHERE ""DataEmissao"" < NOW() - INTERVAL '1 day' * @dias",
+                    new { dias = retencao });
+                if (deletados > 0)
+                    Console.WriteLine($"[XmlCleanup] {deletados} XMLs deletados (> {retencao} dias)");
+            }
+        }
+        catch (Exception ex) { Console.WriteLine($"[XmlCleanup] Erro: {ex.Message}"); }
+        await Task.Delay(TimeSpan.FromHours(24));
+    }
+});
+
+// ════════════════════════════════════════════════════════════════════════════
+// GET /api/versao-coletor — versão do SqlXmlColetor para auto-update
+// Env vars: VERSAO_COLETOR_ATUAL (ex: "1.0.0.0"), UPDATE_COLETOR_URL (URL do ZIP)
+// Se VERSAO_COLETOR_ATUAL não estiver definida, retorna string vazia → clientes ignoram
+// ════════════════════════════════════════════════════════════════════════════
+app.MapGet("/api/versao-coletor", () =>
+{
+    var versao = Environment.GetEnvironmentVariable("VERSAO_COLETOR_ATUAL") ?? "";
+    var url    = Environment.GetEnvironmentVariable("UPDATE_COLETOR_URL")   ?? "";
+    return Results.Ok(new { versao, url });
+});
+
 // Fallback → index.html (SPA)
 app.MapFallbackToFile("index.html");
 
 app.Run();
+
+// ── DTOs para XML fiscal ─────────────────────────────────────────────────────
+record XmlIndiceIn(string[]? Chaves);
+
+record XmlPayloadIn(
+    string   Chave,
+    string?  ClienteCnpj,
+    string?  ClienteNome,
+    string?  EmissoresCnpj,
+    string?  EmissoresNome,
+    string?  Tipo,
+    string?  Status,
+    int?     Numero,
+    string?  DataEmissao,
+    string?  XmlAutorizado,
+    string?  XmlCancelamento,
+    decimal? Valor = null
+);
+
+record XmlsConfigRow(int XmlSyncIntervalMinutos, int RetencaoDias);
+record XmlsConfigPayload(int XmlSyncIntervalMinutos, int RetencaoDias);
 
 // ── DTO para /evento (MonitorClient) ─────────────────────────────────────────
 record EventoMonitor(

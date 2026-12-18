@@ -147,7 +147,7 @@ namespace SqlBackupWorker
             VerificarXmlSync();
 
             // ── Verificação de atualização (1× por dia) ────────────────
-            if ((DateTime.Now - _ultimaVersaoCheck).TotalHours >= 24)
+            if ((DateTime.Now - _ultimaVersaoCheck).TotalHours >= 24 && Ativo("AutoUpdateAtivo"))
                 Task.Run(VerificarAtualizacao);
 
             if (proxima == null || DateTime.Now < proxima) return;
@@ -165,6 +165,10 @@ namespace SqlBackupWorker
 
             Task.Run(ExecutarMotor);
         }
+
+        /// <summary>Chave Sim/Não do appsettings (Backup:{chave}). Ausente = ligada (padrão).</summary>
+        private bool Ativo(string chave) =>
+            !bool.TryParse(_cfg[$"Backup:{chave}"], out var v) || v;
 
         // ── Sync de XMLs — executa em background sem bloquear o timer ──
         private void VerificarXmlSync()

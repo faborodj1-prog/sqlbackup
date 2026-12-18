@@ -16,8 +16,12 @@ internal sealed class TabDocumentos : UserControl
     private readonly Button       _btnBaixar  = new();
     private readonly Button       _btnBaixarZip = new();
     private readonly Label        _lblInfo    = new();
+    private readonly TextBox      _txtBusca   = new();
+    private readonly System.Windows.Forms.Timer _tBusca = new() { Interval = 350 };
 
     private List<XmlRecord> _resultados = new();
+    private string _colOrdem = "";
+    private bool   _ordemDesc;
 
     public TabDocumentos(ColetorDb db)
     {
@@ -147,18 +151,46 @@ internal sealed class TabDocumentos : UserControl
 
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Chave",    HeaderText = "Chave (44 dígitos)",  FillWeight = 25 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Cliente",  HeaderText = "Cliente",             FillWeight = 30 });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Emissor",  HeaderText = "Emissor",             FillWeight = 24 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Tipo",     HeaderText = "Tipo",                FillWeight = 8  });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Status",   HeaderText = "Status",              FillWeight = 10 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Numero",   HeaderText = "Nº",                  FillWeight = 7  });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Data",     HeaderText = "Data Emissão",        FillWeight = 12 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Coletado", HeaderText = "Coletado em",         FillWeight = 13 });
 
+        foreach (DataGridViewColumn c in _grid.Columns) c.SortMode = DataGridViewColumnSortMode.Programmatic;
+        _grid.ColumnHeaderMouseClick += (_, e) => OrdenarPor(_grid.Columns[e.ColumnIndex].Name);
         _grid.SelectionChanged += (_, _) => AtualizarBotoes();
         _grid.CellDoubleClick  += (_, e) => { if (e.RowIndex >= 0) BaixarXml(); };
+
+        // Pesquisa livre: nome ou CNPJ do cliente OU do emissor (sem acento / caixa)
+        var searchBar = new Panel { Dock = DockStyle.Top, Height = 40, Padding = new Padding(10, 8, 10, 0) };
+        var lblBusca = CriarLabel("Pesquisar:");
+        lblBusca.Location = new Point(10, 12);
+        _txtBusca.Location        = new Point(80, 8);
+        _txtBusca.Width           = 380;
+        _txtBusca.PlaceholderText = "Nome ou CNPJ do cliente ou do emissor";
+        _tBusca.Tick     += (_, _) => { _tBusca.Stop(); Buscar(); };
+        _txtBusca.TextChanged += (_, _) => { _tBusca.Stop(); _tBusca.Start(); };
+        _txtBusca.KeyDown     += (_, e) => { if (e.KeyCode == Keys.Enter) { _tBusca.Stop(); Buscar(); e.SuppressKeyPress = true; } };
+        var btnRel = new Button
+        {
+            Text = "📊 Relatórios", Width = 120, Height = 26, Location = new Point(480, 7),
+            FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(55, 48, 163), ForeColor = Color.White, Font = new Font("Segoe UI", 9f),
+        };
+        btnRel.Click += (_, _) =>
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo($"http://localhost:{LocalWebServer.Port}/relatorios") { UseShellExecute = true }); }
+            catch (Exception ex) { MessageBox.Show("Não foi possível abrir o navegador: " + ex.Message, "Relatórios"); }
+        };
+        searchBar.Controls.Add(lblBusca);
+        searchBar.Controls.Add(_txtBusca);
+        searchBar.Controls.Add(btnRel);
 
         Controls.Add(_grid);
         Controls.Add(actBar);
         Controls.Add(filterBar);
+        Controls.Add(searchBar);
     }
 
     public void RecarregarFiltros()
@@ -189,15 +221,51 @@ internal sealed class TabDocumentos : UserControl
         int? mes   = _cmbMes.SelectedItem?.ToString() is "(Todos)" or null ? null : int.Parse(_cmbMes.SelectedItem!.ToString()!);
         int? ano   = _cmbAno.SelectedItem?.ToString() is "(Todos)" or null ? null : int.Parse(_cmbAno.SelectedItem!.ToString()!);
 
-        _resultados = _db.BuscarXmls(cnpj, tipo, status, mes, ano, 1000);
-        _grid.Rows.Clear();
+        _resultados = _db.BuscarXmls(cnpj, tipo, status, mes, ano, 1000, null,
+                                     string.IsNullOrWhiteSpace(_txtBusca.Text) ? null : _txtBusca.Text);
+        Preencher();
+    }
 
+    private void OrdenarPor(string coluna)
+    {
+        if (_colOrdem == coluna) _ordemDesc = !_ordemDesc; else { _colOrdem = coluna; _ordemDesc = false; }
+        Preencher();
+    }
+
+    /// <summary>Ordena a lista (mantém o índice linha→registro usado pelos botões de baixar) e redesenha a grade.</summary>
+    private void Preencher()
+    {
+        if (_colOrdem != "")
+        {
+            var ci  = new System.Globalization.CultureInfo("pt-BR").CompareInfo;
+            var cmp = Comparer<string>.Create((a, b) => ci.Compare(a, b, System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace));
+            Func<XmlRecord, string>? txt = _colOrdem switch
+            {
+                "Chave"   => x => x.Chave,
+                "Cliente" => x => x.ClienteNome,
+                "Emissor" => x => x.EmissorNome,
+                "Tipo"    => x => x.Tipo,
+                "Status"  => x => x.Status,
+                "Data"    => x => x.DataEmissao ?? "",
+                "Coletado"=> x => x.ColetadoEm,
+                _         => null,
+            };
+            _resultados = txt != null
+                ? (_ordemDesc ? _resultados.OrderByDescending(txt, cmp) : _resultados.OrderBy(txt, cmp)).ToList()
+                : (_ordemDesc ? _resultados.OrderByDescending(x => x.Numero ?? int.MinValue) : _resultados.OrderBy(x => x.Numero ?? int.MaxValue)).ToList();
+        }
+        foreach (DataGridViewColumn c in _grid.Columns)
+            c.HeaderCell.SortGlyphDirection = c.Name == _colOrdem
+                ? (_ordemDesc ? SortOrder.Descending : SortOrder.Ascending) : SortOrder.None;
+
+        _grid.Rows.Clear();
         foreach (var x in _resultados)
         {
             var row = new DataGridViewRow();
             row.CreateCells(_grid,
                 x.Chave,
                 x.ClienteNome,
+                x.EmissorNome,
                 x.Tipo,
                 x.Status,
                 x.Numero?.ToString() ?? "",
