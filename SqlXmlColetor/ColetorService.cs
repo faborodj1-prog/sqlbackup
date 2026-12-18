@@ -355,6 +355,14 @@ internal sealed class ColetorService : IDisposable
         ZipFile.ExtractToDirectory(zipPath, updateDir, overwriteFiles: true);
         File.Delete(zipPath);
 
+        // Proteção: o pacote do Coletor TEM que conter o próprio exe. Se as URLs do monitor estiverem trocadas
+        // (UPDATE_COLETOR_URL apontando para o ZIP do SqlBackup), aborta sem mexer na instalação.
+        if (!File.Exists(Path.Combine(updateDir, "SqlXmlColetor.exe")))
+        {
+            try { Directory.Delete(updateDir, true); } catch { }
+            return;
+        }
+
         // Executa updater.ps1 — ele para o processo e reinicia
         var updaterPath = Path.Combine(exeDir, "updater.ps1");
         if (!File.Exists(updaterPath)) return;

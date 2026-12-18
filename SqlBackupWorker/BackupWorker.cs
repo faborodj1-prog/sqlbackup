@@ -388,6 +388,15 @@ namespace SqlBackupWorker
                 File.Delete(zipPath);
                 Log("Extração concluída.");
 
+                // Proteção: o pacote do SqlBackup TEM que conter o próprio Worker. Se as URLs do monitor estiverem
+                // trocadas (ex.: UPDATE_URL apontando para o ZIP do Coletor), aborta sem mexer na instalação.
+                if (!File.Exists(Path.Combine(updateDir, "SqlBackupWorker.exe")))
+                {
+                    Log("Pacote inválido (SqlBackupWorker.exe ausente no ZIP) — verifique UPDATE_URL no monitor. Atualização cancelada.");
+                    try { Directory.Delete(updateDir, true); } catch { }
+                    return;
+                }
+
                 var updaterSrc = Path.Combine(updateDir, "updater.ps1");
                 var updaterDst = Path.Combine(_baseDir,  "updater.ps1");
                 if (File.Exists(updaterSrc))
