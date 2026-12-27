@@ -60,6 +60,14 @@ Só executar o processo de release após confirmação explícita do usuário.
    - Copiar para `sqlbackup-monitor-clone\...`
    - `git add` + `git commit` + `git push origin main`
 
+### Recaptura única do histórico (Worker 2.0.1.2) e pausa
+
+- `XmlSync.RecapturaUnica()`: na 1ª execução (chave `recaptura:v1` em `XmlSyncEstado`) zera as marcas d'água `NFC-e:maxId`/`NF-e:maxId` e a `revisao:v1`/`revisao:cursor`;
+  o Worker relê o ERP e reenvia ao monitor só o que ele não tem (índice `/api/xml/indice`), 500 por rodada (`XmlSyncLimitePorRodada`). Instalação que já tinha marca d'água
+  limita a janela a `XmlSyncRecapturaDias` (padrão 120) — o XML Coletor só busca desde a sua `DataInicio`, e o monitor tem banco limitado.
+  Repetir: apagar `recaptura:v1`. O Coletor precisa estar ligado (baixa a cada 30 min) — o monitor apaga por retenção em até 24 h; use a pausa se for desligar a máquina.
+- Pausa global: ver `/api/xml/pausa` (seção 7). Worker pausado não captura nem envia; estado guardado em `coleta:pausada`.
+
 ### Auto-update nos clientes SqlBackup
 
 O `SqlBackupWorker.exe` verifica `GET {MonitorUrl}/api/versao` **uma vez por dia**.

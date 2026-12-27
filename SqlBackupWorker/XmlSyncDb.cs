@@ -136,6 +136,15 @@ internal sealed class XmlSyncDb
         cmd.ExecuteNonQuery();
     }
 
+    public void ApagarEstado(string chave)
+    {
+        using var conn = Abrir();
+        using var cmd  = conn.CreateCommand();
+        cmd.CommandText = "DELETE FROM XmlSyncEstado WHERE Chave = @c";
+        cmd.Parameters.AddWithValue("@c", chave);
+        cmd.ExecuteNonQuery();
+    }
+
     // ── Vigilância ───────────────────────────────────────────────────────────
     /// <summary>Linhas lidas que ainda não geram documento (rascunho, número descartado...) mas podem evoluir.</summary>
     public void ObservarSemDoc(string tipo, long id, DateTime ate)
@@ -336,7 +345,7 @@ internal sealed class XmlSyncDb
     }
 
     public sealed record LinhaLocal(long RowId, string Chave, string Tipo, long IdOrigem, string Status,
-                                    string ClienteCNPJ, string EmissorCNPJ, bool TemValor);
+                                    string ClienteCNPJ, string EmissorCNPJ, bool TemValor, string? DataEmissao = null);
 
     /// <summary>Próximo lote de linhas locais (com id de origem e chave de 44 posições) após o cursor de rowid.</summary>
     public List<LinhaLocal> LinhasParaRevisao(long depoisDeRowId, int limite)
@@ -344,7 +353,7 @@ internal sealed class XmlSyncDb
         var l = new List<LinhaLocal>();
         using var conn = Abrir();
         using var cmd  = conn.CreateCommand();
-        cmd.CommandText = @"SELECT rowid, Chave, Tipo, IdOrigem, Status, ClienteCNPJ, EmissorCNPJ, Valor IS NOT NULL
+        cmd.CommandText = @"SELECT rowid, Chave, Tipo, IdOrigem, Status, ClienteCNPJ, EmissorCNPJ, Valor IS NOT NULL, DataEmissao
                             FROM XmlFiscal
                             WHERE rowid > @r AND IdOrigem IS NOT NULL AND length(Chave) = 44
                             ORDER BY rowid LIMIT @l";
@@ -353,7 +362,8 @@ internal sealed class XmlSyncDb
         using var r = cmd.ExecuteReader();
         while (r.Read())
             l.Add(new LinhaLocal(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetInt64(3), r.GetString(4),
-                                 r.IsDBNull(5) ? "" : r.GetString(5), r.IsDBNull(6) ? "" : r.GetString(6), r.GetInt64(7) == 1));
+                                 r.IsDBNull(5) ? "" : r.GetString(5), r.IsDBNull(6) ? "" : r.GetString(6), r.GetInt64(7) == 1,
+                                 r.IsDBNull(8) ? null : r.GetString(8)));
         return l;
     }
 

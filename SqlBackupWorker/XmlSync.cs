@@ -77,6 +77,8 @@ public sealed class XmlSync
             }
             if (pausado) return;
 
+            RecapturaUnica(db);
+
             var limite    = int.TryParse(_cfg["Backup:XmlSyncLimitePorRodada"], out var l) && l > 0 ? l : 500;
             var retencao  = int.TryParse(_cfg["Backup:XmlSyncRetencaoDias"],    out var r) && r > 0 ? r : 15;
 
@@ -98,6 +100,39 @@ public sealed class XmlSync
         {
             _logger.LogWarning("[XmlSync] Erro geral: {Msg}", ex.Message);
         }
+    }
+
+    /// <summary>
+    /// Recaptura única (v2.0.1.2): o monitor apaga por retenção documentos que o XML Coletor ainda não tinha baixado
+    /// (a listagem não trazia o arquivo). Para o histórico voltar ao monitor, uma única vez por instalação:
+    ///  • zera as marcas d'água (NFC-e/NF-e) → relê o ERP desde XmlSyncDataInicio; o que o Worker já apagou do buffer local
+    ///    (&gt; 2× retenção) volta como pendente;
+    ///  • zera a "revisão geral" → compara o que ainda está no buffer local com o índice do monitor e reenvia só o que falta.
+    /// O envio continua limitado por rodada (XmlSyncLimitePorRodada) e o índice do monitor evita reenviar o que ele já tem.
+    /// Para repetir (ex.: o Coletor ficou desligado e o monitor apagou de novo), basta apagar a chave 'recaptura:v1' de XmlSyncEstado.
+    /// </summary>
+    private void RecapturaUnica(XmlSyncDb db)
+    {
+        const string marca = "recaptura:v1";
+        if (db.LerEstado(marca) != null) return;
+        // Instalação que já tinha marca d'água = histórico já passou pelo monitor uma vez: a recaptura limita a janela
+        // (XmlSyncRecapturaDias, padrão 120) para não reenviar anos de documentos fora do que o XML Coletor busca
+        // nem encher o banco limitado do monitor. Instalação nova segue o XmlSyncDataInicio normal.
+        var tinhaMarca = db.LerEstado("NFC-e:maxId") != null || db.LerEstado("NF-e:maxId") != null;
+        foreach (var k in new[] { "NFC-e:maxId", "NF-e:maxId", "revisao:v1", "revisao:cursor" })
+            db.ApagarEstado(k);
+        db.SalvarEstado("recaptura:cortar", tinhaMarca ? "1" : "0");
+        db.SalvarEstado(marca, DateTime.Now.ToString("s"));
+        _logger.LogInformation("[XmlSync] Recaptura única iniciada: relendo o ERP desde {Desde:yyyy-MM-dd} e reenviando ao monitor o que ele não tem",
+            InicioRecaptura(db, ParseDataInicio()));
+    }
+
+    /// <summary>Data inicial efetiva durante a recaptura: a mais recente entre XmlSyncDataInicio e hoje − XmlSyncRecapturaDias.</summary>
+    private DateTime InicioRecaptura(XmlSyncDb db, DateTime dataInicio)
+    {
+        if (db.LerEstado("recaptura:cortar") != "1") return dataInicio;
+        var corte = DateTime.Today.AddDays(-CfgInt("XmlSyncRecapturaDias", 120));
+        return corte > dataInicio ? corte : dataInicio;
     }
 
     // ── Fase 1 — Capturar SQL Server → SQLite ────────────────────────────────
@@ -177,7 +212,7 @@ public sealed class XmlSync
                 c0.CommandText = $@"SELECT ISNULL(MIN({d.ColId}) - 1,
                                          (SELECT ISNULL(MAX({d.ColId}), 0) FROM {d.Tabela} WITH (NOLOCK)))
                                     FROM {d.Tabela} WITH (NOLOCK) WHERE dataEmissao >= @data";
-                c0.Parameters.AddWithValue("@data", dataInicio);
+                c0.Parameters.AddWithValue("@data", InicioRecaptura(db, dataInicio));
                 marca = Convert.ToInt64(c0.ExecuteScalar());
             }
             else marca = long.Parse(marcaStr);
@@ -554,10 +589,12 @@ public sealed class XmlSync
                 var indice = ConsultarIndice(url, apiKey, linhas.Select(l => l.Chave));
                 if (indice == null) break;                       // monitor sem suporte/indisponível: tenta no próximo ciclo
 
+                var corte = InicioRecaptura(db, dataInicio);
                 var diverg = linhas.Where(l =>
-                    !indice.TryGetValue(l.Chave, out var m)
+                    !(DateTime.TryParse(l.DataEmissao, out var de) && de < corte) &&   // fora da janela da recaptura: ignora
+                    (!indice.TryGetValue(l.Chave, out var m)
                     || m.Status != l.Status || !m.TemXml
-                    || m.ClienteCnpj != NormCnpj(l.ClienteCNPJ) || m.EmissorCnpj != NormCnpj(l.EmissorCNPJ)).ToList();
+                    || m.ClienteCnpj != NormCnpj(l.ClienteCNPJ) || m.EmissorCnpj != NormCnpj(l.EmissorCNPJ))).ToList();
 
                 foreach (var g in diverg.GroupBy(l => l.Tipo))
                     corrigidos += ReprocessarIds(conn, db, g.Key == "NFC-e" ? DocNfce : DocNfe,
