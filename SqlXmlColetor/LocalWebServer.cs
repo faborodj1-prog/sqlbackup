@@ -88,6 +88,16 @@ internal sealed partial class LocalWebServer
                 await ServeJson(resp, GetEmissores(req.QueryString));
             else if (path == "/api/stats")
                 await ServeJson(resp, GetStats());
+            else if (path == "/api/pausa" && req.HttpMethod == "GET")
+            {
+                await _svc.ConsultarPausaAsync();
+                await ServeJson(resp, new { pausado = _svc.ColetaPausada });
+            }
+            else if (path == "/api/pausa" && req.HttpMethod == "POST")
+            {
+                var erro = await _svc.DefinirPausaAsync(req.QueryString["valor"] == "1");
+                await ServeJson(resp, new { ok = erro == null, erro, pausado = _svc.ColetaPausada });
+            }
             else if (path == "/api/coletar" && req.HttpMethod == "POST")
             {
                 _ = Task.Run(async () => await _svc.ColetarAgora());
@@ -143,7 +153,8 @@ internal sealed partial class LocalWebServer
             100_000,
             string.IsNullOrEmpty(emissor) ? null : emissor,
             string.IsNullOrWhiteSpace(busca) ? null : busca,
-            coletaIni: Dia(q["coletaDe"]), coletaFim: Dia(q["coletaAte"]));
+            coletaIni: Dia(q["coletaDe"]), coletaFim: Dia(q["coletaAte"]),
+            arquivo: q["arquivo"], incluirXml: false);
 
         all = Ordenar(all, q["sort"], q["dir"] == "desc");
 
@@ -172,7 +183,7 @@ internal sealed partial class LocalWebServer
             "emicnpj" => Ord(lista, Emi, cmp, desc),
             "emissor" => Ord(lista, x => !string.IsNullOrEmpty(x.EmissorNome) ? x.EmissorNome : x.ClienteNome, cmp, desc),
             "status"  => Ord(lista, x => x.Status, cmp, desc),
-            "coletado"=> Ord(lista, x => x.ColetadoEm, StringComparer.Ordinal, desc),
+            "coletado"=> Ord(lista, x => x.XmlBaixadoEm ?? "", StringComparer.Ordinal, desc),
             "valor"   => desc ? lista.OrderByDescending(x => x.Valor ?? decimal.MinValue) : lista.OrderBy(x => x.Valor ?? decimal.MaxValue),
             _         => null,
         };
@@ -196,7 +207,7 @@ internal sealed partial class LocalWebServer
         numero      = x.Numero,
         dataEmissao = x.DataEmissao,
         valor       = x.Valor,
-        coletadoEm  = x.ColetadoEm,
+        coletadoEm  = x.XmlBaixadoEm,   // quando o ARQUIVO xml foi baixado para esta máquina (null = ainda sem o arquivo)
         temXml      = x.XmlAutorizado != null || x.XmlCancelamento != null,
         temCancelamento = !string.IsNullOrEmpty(x.XmlCancelamento),
     };
@@ -224,6 +235,7 @@ internal sealed partial class LocalWebServer
             ultimaColeta    = _svc.UltimaColeta  == DateTime.MinValue ? (string?)null : _svc.UltimaColeta.ToString("s"),
             proximaColeta   = _svc.ProximaColeta == DateTime.MinValue ? (string?)null : _svc.ProximaColeta.ToString("s"),
             ultimoStatus    = _svc.UltimoStatus,
+            pausado         = _svc.ColetaPausada,
         };
     }
 
@@ -321,6 +333,7 @@ header .sub{font-size:.8rem;color:#718096;margin-top:2px}
 .filters button:hover{background:#2b6cb0}
 .btn-sec{background:#2d3748!important}
 .btn-sec:hover{background:#3a4a5e!important}
+.btn-warn{background:#c05621!important}
 .btn-col{background:#276749!important;color:#9ae6b4!important;border:none;padding:6px 14px;border-radius:6px;cursor:pointer;font-size:.85rem}
 .btn-col:hover{background:#2f855a!important}
 .sbar{display:flex;gap:16px;align-items:center;flex-wrap:wrap;padding:8px 20px;background:#12161f;border-bottom:1px solid #2d3748;font-size:.8rem;color:#718096}
@@ -371,6 +384,9 @@ tr:hover td{background:#1e2130}
   <button onclick='salvarConfigLocal()'>&#128190; Salvar</button>
   <span id='cfgMsg' style='color:#68d391;display:none'>Salvo!</span>
 </div>
+<div id='bannerPausa' style='display:none;background:#7b341e;color:#feebc8;padding:8px 18px;font-size:.88rem'>
+  &#9208; <b>Coleta de XML PAUSADA</b> &mdash; os Workers de todos os clientes est&#227;o parados (os documentos continuam no ERP e ser&#227;o capturados quando voc&#234; liberar).
+</div>
 <div class='stats'>
   <div class='stat'><div class='n' id='st-tot'>&#8212;</div><div class='l'>Total</div></div>
   <div class='stat'><div class='n bl' id='st-nfe'>&#8212;</div><div class='l'>NF-e</div></div>
@@ -393,13 +409,15 @@ tr:hover td{background:#1e2130}
     <option value='10'>Out</option><option value='11'>Nov</option><option value='12'>Dez</option>
   </select>
   <input type='number' id='fAno' placeholder='Ano' style='width:80px'>
-  <span style='font-size:.78rem;color:#a0aec0'>Coletado de</span>
-  <input type='date' id='fColDe' title='Data da coleta (inicial)'>
+  <select id='fArq' title='Documentos com ou sem o arquivo xml baixado'><option value=''>Arquivo XML</option><option value='com'>Baixado</option><option value='sem'>Sem arquivo</option></select>
+  <span style='font-size:.78rem;color:#a0aec0'>XML baixado de</span>
+  <input type='date' id='fColDe' title='Data em que o arquivo XML foi baixado (inicial)'>
   <span style='font-size:.78rem;color:#a0aec0'>at&#233;</span>
-  <input type='date' id='fColAte' title='Data da coleta (final)'>
+  <input type='date' id='fColAte' title='Data em que o arquivo XML foi baixado (final)'>
   <button onclick='buscar(1)'>Filtrar</button>
   <button class='btn-sec' onclick='limparFiltros()'>Limpar</button>
   <button class='btn-col' id='btnColetar' onclick='coletar()'>&#8659; Coletar Agora</button>
+  <button class='btn-sec' id='btnPausa' onclick='alternarPausa()' title='Pausa/libera a coleta de XML nos Workers de todos os clientes'>&#9208; Pausar coleta</button>
   <span id='msgColetar' style='font-size:.8rem;color:#68d391;display:none'>Coletando...</span>
 </div>
 
@@ -418,7 +436,7 @@ tr:hover td{background:#1e2130}
     <th class='ord' data-c='emissor'>Emissor<i></i></th>
     <th class='ord' data-c='status'>Status<i></i></th>
     <th class='ord' data-c='valor'   style='text-align:right;white-space:nowrap'>Valor<i></i></th>
-    <th class='ord' data-c='coletado' style='white-space:nowrap'>Coletado em<i></i></th>
+    <th class='ord' data-c='coletado' style='white-space:nowrap'>XML baixado em<i></i></th>
     <th></th>
   </tr></thead>
   <tbody id='tb'></tbody>
@@ -494,6 +512,8 @@ async function buscar(pag) {
   const cDe = document.getElementById('fColDe').value, cAte = document.getElementById('fColAte').value;
   if (cDe)     p.set('coletaDe', cDe);
   if (cAte)    p.set('coletaAte', cAte);
+  const arq = document.getElementById('fArq').value;
+  if (arq)     p.set('arquivo', arq);
   if (_sort)   { p.set('sort', _sort); p.set('dir', _dir); }
   try {
     const d = await (await fetch(`${B}/api/xmls?` + p)).json();
@@ -526,7 +546,7 @@ function renderTabela(items) {
           title='${x.emissorNome || x.clienteNome}'>${x.emissorNome || x.clienteNome || '&#8212;'}</td>
       <td><span class='badge ${x.status === 'Autorizado' ? 'ba' : x.status === 'Pendente' ? 'bp' : x.status === 'Inutilizada' ? 'bi' : 'bc'}'>${x.status}</span></td>
       <td style='text-align:right;white-space:nowrap'>${fmtValor(x.valor)}</td>
-      <td style='white-space:nowrap;font-size:.8rem'>${fmtDataHora(x.coletadoEm)}</td>
+      <td style='white-space:nowrap;font-size:.8rem'>${x.coletadoEm ? fmtDataHora(x.coletadoEm) : '<span style=color:#fc8181>sem arquivo</span>'}</td>
       <td style='white-space:nowrap'>
         <button class='btn-dl' ${x.temXml ? '' : 'disabled'} onclick='ver(${JSON.stringify(x.chave)})'>&#128065; Ver</button>
         <button class='btn-dl' ${x.temXml ? '' : 'disabled'} onclick='baixar(${JSON.stringify(x.chave)})'>&#8595; XML</button>
@@ -557,7 +577,7 @@ document.querySelectorAll('th.ord').forEach(th => th.addEventListener('click', (
 function ver(chave) { window.open(`${B}/nota?chave=${encodeURIComponent(chave)}`, '_blank'); }
 function baixar(chave, canc) { window.open(`${B}/api/xmls/${encodeURIComponent(chave)}/download${canc ? '?evento=cancelamento' : ''}`, '_blank'); }
 function limparFiltros() {
-  ['fTipo','fSts','fMes'].forEach(id => document.getElementById(id).value = '');
+  ['fTipo','fSts','fMes','fArq'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('fAno').value = '';
   document.getElementById('fColDe').value = ''; document.getElementById('fColAte').value = '';
   busca.limpar();
@@ -608,7 +628,32 @@ async function carregarConfigLocal() {
     document.getElementById('sl-proxima').textContent  = fmtDt(d.proximaColeta);
     document.getElementById('sl-status').textContent   = d.ultimoStatus || '&#8212;';
     document.getElementById('cfgInterval').value       = d.intervalMinutos || 30;
+    mostrarPausa(d.pausado);
   } catch {}
+}
+
+let _pausado = null;
+function mostrarPausa(p) {
+  _pausado = p;
+  const b = document.getElementById('btnPausa');
+  document.getElementById('bannerPausa').style.display = p ? '' : 'none';
+  if (p === null || p === undefined) { b.innerHTML = '&#9208; Pausar coleta'; return; }
+  b.innerHTML = p ? '&#9654; Liberar coleta' : '&#9208; Pausar coleta';
+  b.classList.toggle('btn-warn', !!p);
+}
+async function alternarPausa() {
+  const pausar = !_pausado;
+  const msg = pausar
+    ? 'Pausar a coleta de XML?\n\nOs Workers de TODOS os clientes param no próximo ciclo (até 15 min) e o monitor não apaga nada enquanto estiver pausado. Os documentos continuam no ERP e são capturados quando você liberar.'
+    : 'Liberar a coleta de XML? Os Workers retomam no próximo ciclo (até 15 min).';
+  if (!confirm(msg)) return;
+  const b = document.getElementById('btnPausa'); b.disabled = true;
+  try {
+    const d = await (await fetch(`${B}/api/pausa?valor=${pausar ? 1 : 0}`, { method: 'POST' })).json();
+    if (!d.ok) alert(d.erro || 'Não foi possível alterar a pausa.');
+    mostrarPausa(d.pausado);
+  } catch { alert('Não foi possível falar com o XML Coletor.'); }
+  finally { b.disabled = false; }
 }
 
 async function salvarConfigLocal() {

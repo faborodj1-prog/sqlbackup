@@ -190,6 +190,9 @@ await using (var conn = new NpgsqlConnection(connStr))
             ""RetencaoDias""           INTEGER NOT NULL DEFAULT 15
         );
         INSERT INTO ""XmlsConfig"" (""Id"") VALUES (1) ON CONFLICT DO NOTHING;
+        -- Pausa global da coleta (comandada pelo XML Coletor; os Workers consultam a cada ciclo)
+        ALTER TABLE ""XmlsConfig"" ADD COLUMN IF NOT EXISTS ""ColetaPausada"" BOOLEAN NOT NULL DEFAULT FALSE;
+        ALTER TABLE ""XmlsConfig"" ADD COLUMN IF NOT EXISTS ""PausadaEm""     TIMESTAMPTZ;
     ");
 }
 
@@ -830,10 +833,45 @@ app.MapGet("/api/xml/config", async (HttpContext ctx) =>
         @"SELECT ""XmlSyncIntervalMinutos"" AS XmlSyncIntervalMinutos,
                  ""RetencaoDias"" AS RetencaoDias
           FROM ""XmlsConfig"" WHERE ""Id"" = 1");
+    var pausado = await conn.ExecuteScalarAsync<bool>(@"SELECT ""ColetaPausada"" FROM ""XmlsConfig"" WHERE ""Id"" = 1");
     return Results.Ok(new {
         xmlSyncIntervalMinutos = cfg?.XmlSyncIntervalMinutos ?? 15,
-        retencaoDias           = cfg?.RetencaoDias ?? 15
+        retencaoDias           = cfg?.RetencaoDias ?? 15,
+        pausado
     });
+});
+
+// ════════════════════════════════════════════════════════════════════════════
+// GET/PUT /api/xml/pausa — pausa global da coleta de XML (comandada pelo XML Coletor)
+// Header: X-Admin-Password. Os Workers leem o estado em GET /api/xml/config (campo "pausado")
+// no próximo ciclo e, pausados, não capturam nem enviam nada (os documentos ficam no ERP do cliente
+// e são capturados normalmente quando a coleta é liberada). Pausado, o monitor também NÃO apaga por retenção.
+// ════════════════════════════════════════════════════════════════════════════
+app.MapGet("/api/xml/pausa", async (HttpContext ctx) =>
+{
+    var adminPw = Environment.GetEnvironmentVariable("ADMIN_PASSWORD") ?? "";
+    if (!ctx.Request.Headers.TryGetValue("X-Admin-Password", out var pw) || pw != adminPw)
+        return Results.Unauthorized();
+    await using var conn = new NpgsqlConnection(connStr);
+    var pausado   = await conn.ExecuteScalarAsync<bool>(@"SELECT ""ColetaPausada"" FROM ""XmlsConfig"" WHERE ""Id"" = 1");
+    var pausadaEm = await conn.ExecuteScalarAsync<DateTime?>(@"SELECT ""PausadaEm"" FROM ""XmlsConfig"" WHERE ""Id"" = 1");
+    return Results.Ok(new { pausado, pausadaEm });
+});
+
+app.MapPut("/api/xml/pausa", async (HttpContext ctx) =>
+{
+    var adminPw = Environment.GetEnvironmentVariable("ADMIN_PASSWORD") ?? "";
+    if (!ctx.Request.Headers.TryGetValue("X-Admin-Password", out var pw) || pw != adminPw)
+        return Results.Unauthorized();
+    var body = await ctx.Request.ReadFromJsonAsync<XmlsPausaPayload>();
+    if (body is null) return Results.BadRequest();
+    await using var conn = new NpgsqlConnection(connStr);
+    await conn.ExecuteAsync(@"
+        UPDATE ""XmlsConfig"" SET
+            ""ColetaPausada"" = @p,
+            ""PausadaEm""     = CASE WHEN @p THEN COALESCE(""PausadaEm"", NOW()) ELSE NULL END
+        WHERE ""Id"" = 1", new { p = body.Pausado });
+    return Results.Ok(new { ok = true, pausado = body.Pausado });
 });
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -987,7 +1025,10 @@ _ = Task.Run(async () =>
             await using var conn = new NpgsqlConnection(connStr);
             var retencao = await conn.ExecuteScalarAsync<int>(
                 @"SELECT ""RetencaoDias"" FROM ""XmlsConfig"" WHERE ""Id"" = 1");
-            if (retencao > 0)
+            // Coleta pausada: o XML Coletor pode estar desligado — não apaga nada até a coleta ser liberada
+            var pausada = await conn.ExecuteScalarAsync<bool>(
+                @"SELECT ""ColetaPausada"" FROM ""XmlsConfig"" WHERE ""Id"" = 1");
+            if (retencao > 0 && !pausada)
             {
                 var deletados = await conn.ExecuteAsync(
                     @"DELETE FROM ""Xmls"" WHERE ""DataEmissao"" < NOW() - INTERVAL '1 day' * @dias",
@@ -1038,6 +1079,7 @@ record XmlPayloadIn(
 
 record XmlsConfigRow(int XmlSyncIntervalMinutos, int RetencaoDias);
 record XmlsConfigPayload(int XmlSyncIntervalMinutos, int RetencaoDias);
+record XmlsPausaPayload(bool Pausado);
 
 // ── DTO para /evento (MonitorClient) ─────────────────────────────────────────
 record EventoMonitor(

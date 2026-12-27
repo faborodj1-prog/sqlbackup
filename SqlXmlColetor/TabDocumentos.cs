@@ -158,7 +158,7 @@ internal sealed class TabDocumentos : UserControl
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Status",   HeaderText = "Status",              FillWeight = 10 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Numero",   HeaderText = "Nº",                  FillWeight = 7  });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Data",     HeaderText = "Data Emissão",        FillWeight = 12 });
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Coletado", HeaderText = "Coletado em",         FillWeight = 13 });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Coletado", HeaderText = "XML baixado em",         FillWeight = 13 });
 
         foreach (DataGridViewColumn c in _grid.Columns) c.SortMode = DataGridViewColumnSortMode.Programmatic;
         _grid.ColumnHeaderMouseClick += (_, e) => OrdenarPor(_grid.Columns[e.ColumnIndex].Name);
@@ -182,10 +182,10 @@ internal sealed class TabDocumentos : UserControl
         };
         btnRel.Click += (_, _) => JanelaWeb.AbrirRelatorios();
         // Filtro pela data da coleta (quando o Coletor baixou o documento) — marque a caixinha para ativar
-        var lblCol = CriarLabel("Coletado de:"); lblCol.Location = new Point(620, 12);
-        _dtColDe.Location  = new Point(700, 8);
-        var lblAte = CriarLabel("até:");         lblAte.Location = new Point(820, 12);
-        _dtColAte.Location = new Point(850, 8);
+        var lblCol = CriarLabel("XML baixado de:"); lblCol.Location = new Point(600, 12);
+        _dtColDe.Location  = new Point(705, 8);
+        var lblAte = CriarLabel("até:");         lblAte.Location = new Point(825, 12);
+        _dtColAte.Location = new Point(855, 8);
         _dtColDe.ValueChanged  += (_, _) => Buscar();
         _dtColAte.ValueChanged += (_, _) => Buscar();
         searchBar.Controls.Add(lblCol); searchBar.Controls.Add(_dtColDe);
@@ -257,7 +257,7 @@ internal sealed class TabDocumentos : UserControl
                 "Tipo"    => x => x.Tipo,
                 "Status"  => x => x.Status,
                 "Data"    => x => x.DataEmissao ?? "",
-                "Coletado"=> x => x.ColetadoEm,
+                "Coletado"=> x => x.XmlBaixadoEm ?? "",
                 _         => null,
             };
             _resultados = txt != null
@@ -280,7 +280,7 @@ internal sealed class TabDocumentos : UserControl
                 x.Status,
                 x.Numero?.ToString() ?? "",
                 x.DataEmissao ?? "",
-                DateTime.TryParse(x.ColetadoEm, out var d) ? d.ToString("dd/MM/yyyy HH:mm") : x.ColetadoEm);
+                DateTime.TryParse(x.XmlBaixadoEm, out var d) ? d.ToString("dd/MM/yyyy HH:mm") : "sem arquivo");
             if (x.Status == "Cancelado")
                 row.DefaultCellStyle.ForeColor = Color.FromArgb(180, 50, 50);
             _grid.Rows.Add(row);

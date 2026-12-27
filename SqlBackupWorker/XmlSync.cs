@@ -34,6 +34,10 @@ public sealed class XmlSync
     /// </summary>
     public static int IntervalOverride { get; private set; } = 0;
 
+    // Pausa remota (comandada pelo XML Coletor via monitor). null = não consegui consultar neste ciclo.
+    private bool? _pausadoRemoto;
+    private static bool? _ultimoPausado;   // só para logar a mudança de estado uma vez
+
     private readonly IConfiguration _cfg;
     private readonly ILogger         _logger;
 
@@ -61,6 +65,18 @@ public sealed class XmlSync
 
             var pastaBase = _cfg["Backup:PastaBase"] ?? AppContext.BaseDirectory;
             var db        = new XmlSyncDb(pastaBase);
+
+            // Pausa: se o monitor não respondeu, vale o último estado conhecido (não "libera" por causa de uma queda de rede)
+            if (_pausadoRemoto != null) db.SalvarEstado("coleta:pausada", _pausadoRemoto.Value ? "1" : "0");
+            var pausado = _pausadoRemoto ?? db.LerEstado("coleta:pausada") == "1";
+            if (_ultimoPausado != pausado)
+            {
+                _logger.LogInformation(pausado ? "[XmlSync] COLETA PAUSADA pelo XML Coletor — nada será capturado/enviado até ser liberada"
+                                               : "[XmlSync] Coleta liberada — retomando a captura");
+                _ultimoPausado = pausado;
+            }
+            if (pausado) return;
+
             var limite    = int.TryParse(_cfg["Backup:XmlSyncLimitePorRodada"], out var l) && l > 0 ? l : 500;
             var retencao  = int.TryParse(_cfg["Backup:XmlSyncRetencaoDias"],    out var r) && r > 0 ? r : 15;
 
@@ -594,6 +610,7 @@ public sealed class XmlSync
     // ── Intervalo remoto ──────────────────────────────────────────────────────
     private void AtualizarIntervalRemoto(string url, string apiKey)
     {
+        _pausadoRemoto = null;
         try
         {
             using var req = new HttpRequestMessage(HttpMethod.Get, $"{url}/api/xml/config");
@@ -605,6 +622,8 @@ public sealed class XmlSync
             using var doc = JsonDocument.Parse(body);
             if (doc.RootElement.TryGetProperty("xmlSyncIntervalMinutos", out var prop))
                 IntervalOverride = prop.GetInt32();
+            // monitor antigo não envia "pausado" → trata como não pausado
+            _pausadoRemoto = doc.RootElement.TryGetProperty("pausado", out var pz) && pz.ValueKind == JsonValueKind.True;
         }
         catch { /* ignora — usa local */ }
     }

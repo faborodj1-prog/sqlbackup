@@ -286,7 +286,12 @@ com o emissor já selecionado (filtro some, vira etiqueta "Emissor único"). JS 
 
 **Ordenação por cabeçalho**: clique em qualquer coluna (A-Z / Z-A, sem acento/caixa; número, data e valor ordenam como tal). Painel web: no servidor (`Ordenar()` em `LocalWebServer.cs`, params `sort`/`dir` de `/api/xmls`) para valer em todas as páginas. Abas Documentos e Clientes (WinForms): `OrdenarPor()` / `Recarregar()`; a aba Documentos ordena a própria lista `_resultados` para manter o vínculo linha→registro dos botões de baixar.
 
-**Data da coleta**: coluna "Coletado em" e filtro "Coletado de / até" (painel web: params `coletaDe`/`coletaAte` de `/api/xmls`; aba Documentos WinForms: seletores com caixinha). `Xmls.ColetadoEm` é a 1ª vez que o Coletor baixou o documento (o upsert não atualiza), não a última sincronização.
+**Data do XML baixado** (`Xmls.XmlBaixadoEm`): a listagem do monitor (`/api/xmls`) NÃO traz o arquivo xml — ele só sai por `/api/xmls/{chave}/download`
+(cabeçalho `X-Admin-Password`; se o monitor não tem `ADMIN_PASSWORD`, só aceita o cabeçalho vazio — o Coletor tenta a senha e depois vazio). O Coletor baixa o arquivo de cada
+documento (6 em paralelo, `GravarLoteAsync`) e só então grava `XmlBaixadoEm` (1ª vez, não muda). Documento sem arquivo fica com a data vazia ("sem arquivo") e é tentado de novo
+a cada coleta. Coluna "XML baixado em" + filtro de/até + filtro "Arquivo XML: Baixado/Sem arquivo" (painel web: `coletaDe`/`coletaAte`/`arquivo`; aba Documentos). `ColetadoEm`
+(1ª vez que a linha entrou) não é mais exibido. **O banco local do Coletor NUNCA apaga documentos** — a retenção ("dias para apagar") vale só para o monitor online.
+O upsert nunca apaga um XML já gravado quando a listagem vem sem o arquivo.
 
 **Relatórios** (`http://localhost:5100/relatorios`, botão "📊 Relatórios" no painel e na aba Documentos): modelo do sistema
 Infototal — Analítico, Sintético, Dia a Dia, Dia a Dia Sintético, Agrupado por Item. Saídas: tela, impressão, **PDF** (PDFsharp-GDI),
@@ -522,6 +527,7 @@ private string ObterDrivesJson() { ... }
 | PUT | `/api/config/{cnpjNorm}/{banco}` | público | Salva/atualiza config remota |
 | DELETE | `/api/config/{cnpjNorm}/{banco}` | público | Remove config remota |
 | GET | `/api/versao` | público | Versão disponível para auto-update (`{versao, url}`) — env vars `VERSAO_ATUAL` e `UPDATE_URL` |
+| GET/PUT | `/api/xml/pausa` | X-Admin-Password | Pausa global da coleta de XML (`{pausado}`); comandada pelo XML Coletor. Workers leem `pausado` em `GET /api/xml/config` e, pausados, não capturam nem enviam (último estado fica em `XmlSyncEstado coleta:pausada`; sem resposta do monitor = mantém o último estado). Pausado, o monitor também não apaga por retenção. Colunas `XmlsConfig.ColetaPausada/PausadaEm` |
 
 ---
 

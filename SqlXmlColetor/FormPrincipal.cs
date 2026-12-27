@@ -127,18 +127,35 @@ public sealed class FormPrincipal : Form
         var itPainel   = new ToolStripMenuItem("🌐 Painel Web (localhost:5100)");
         var itRelat    = new ToolStripMenuItem("📊 Relatórios");
         var itColetar  = new ToolStripMenuItem("Coletar agora");
+        var itPausa    = new ToolStripMenuItem("⏸ Pausar coleta (todos os Workers)");
         var itSep      = new ToolStripSeparator();
         var itFechar   = new ToolStripMenuItem("Fechar");
 
         itAbrir.Click   += (_, _) => MostrarJanela();
         itRelat.Click   += (_, _) => JanelaWeb.AbrirRelatorios();
         itColetar.Click += async (_, _) => await _svc.ColetarAgora();
+        itPausa.Click   += async (_, _) => await AlternarPausaAsync();
+        _svc.PausaChanged += () => { try { BeginInvoke(() => itPausa.Text = _svc.ColetaPausada == true ? "▶ Liberar coleta (Workers pausados)" : "⏸ Pausar coleta (todos os Workers)"); } catch { } };
+        _trayMenu.Opening += async (_, _) => await _svc.ConsultarPausaAsync();
         itPainel.Click  += (_, _) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
             { FileName = $"http://localhost:{LocalWebServer.Port}", UseShellExecute = true });
         itFechar.Click  += (_, _) => { _tray.Visible = false; Application.Exit(); };
 
-        _trayMenu.Items.AddRange(new ToolStripItem[] { itAbrir, itPainel, itRelat, itColetar, itSep, itFechar });
+        _trayMenu.Items.AddRange(new ToolStripItem[] { itAbrir, itPainel, itRelat, itColetar, itPausa, itSep, itFechar });
         _tray.ContextMenuStrip = _trayMenu;
+    }
+
+    /// <summary>Pausa ou libera a coleta de XML nos Workers (comando vai ao monitor; vale no próximo ciclo deles).</summary>
+    internal async Task AlternarPausaAsync()
+    {
+        await _svc.ConsultarPausaAsync();
+        var pausar = _svc.ColetaPausada != true;
+        var txt = pausar
+            ? "Pausar a coleta de XML?\n\nOs Workers de TODOS os clientes param no próximo ciclo (até 15 min) e o monitor não apaga nada enquanto estiver pausado. Os documentos continuam no ERP e são capturados quando você liberar."
+            : "Liberar a coleta de XML?\n\nOs Workers retomam no próximo ciclo (até 15 min).";
+        if (MessageBox.Show(this, txt, pausar ? "Pausar coleta" : "Liberar coleta", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+        var erro = await _svc.DefinirPausaAsync(pausar);
+        if (erro != null) MessageBox.Show(this, erro, "Pausa da coleta", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     private static ImageList BuildTabIcons() => new() { ColorDepth = ColorDepth.Depth32Bit };

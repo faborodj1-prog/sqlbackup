@@ -15,7 +15,8 @@ internal record XmlRecord(
     string   ColetadoEm,
     string   AtualizadoEm,
     decimal? Valor = null,
-    string   EmissorNome = "");
+    string   EmissorNome = "",
+    string?  XmlBaixadoEm = null);   // quando o ARQUIVO xml foi baixado para esta máquina (null = ainda sem o arquivo)
 
 internal record ClienteRecord(
     string  CNPJ,
@@ -149,10 +150,18 @@ internal sealed class ColetorDb
             "ALTER TABLE ClienteConfig ADD COLUMN IntervalMinutos INTEGER NOT NULL DEFAULT 30",
             "ALTER TABLE Xmls ADD COLUMN Valor REAL",
             "ALTER TABLE Xmls ADD COLUMN EmissorNome TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE Xmls ADD COLUMN XmlBaixadoEm TEXT",
         })
         {
             try { using var m = conn.CreateCommand(); m.CommandText = migration; m.ExecuteNonQuery(); }
             catch { /* coluna já existe */ }
+        }
+
+        // Backfill: linhas que já tinham o arquivo antes da coluna existir — a melhor data conhecida é a da coleta
+        using (var bx = conn.CreateCommand())
+        {
+            bx.CommandText = "UPDATE Xmls SET XmlBaixadoEm = ColetadoEm WHERE XmlBaixadoEm IS NULL AND COALESCE(LENGTH(COALESCE(XmlAutorizado, XmlCancelamento)), 0) > 100";
+            bx.ExecuteNonQuery();
         }
 
         // Backfill: extrai Valor dos XMLs já armazenados (vNFTot tem prioridade sobre vNF)
@@ -418,15 +427,18 @@ internal sealed class ColetorDb
             INSERT INTO Xmls (
                 Chave, ClienteCNPJ, ClienteNome, EmissorNome, Tipo, Status,
                 Numero, DataEmissao, XmlAutorizado, XmlCancelamento, Valor,
-                ColetadoEm, AtualizadoEm)
+                ColetadoEm, AtualizadoEm, XmlBaixadoEm)
             VALUES (
                 @chave, @cnpj, @nome, @emissorNome, @tipo, @status,
                 @numero, @data, @xmlAut, @xmlCanc, @valor,
-                @coletado, @atualizado)
+                @coletado, @atualizado, @baixado)
             ON CONFLICT(Chave) DO UPDATE SET
                 Status          = EXCLUDED.Status,
-                XmlAutorizado   = EXCLUDED.XmlAutorizado,
-                XmlCancelamento = EXCLUDED.XmlCancelamento,
+                -- nunca apaga um XML que já está aqui só porque a listagem veio sem o arquivo
+                XmlAutorizado   = COALESCE(EXCLUDED.XmlAutorizado,   Xmls.XmlAutorizado),
+                XmlCancelamento = COALESCE(EXCLUDED.XmlCancelamento, Xmls.XmlCancelamento),
+                -- data do 1º download do arquivo (não muda depois)
+                XmlBaixadoEm    = COALESCE(Xmls.XmlBaixadoEm, EXCLUDED.XmlBaixadoEm),
                 Valor           = COALESCE(EXCLUDED.Valor, Xmls.Valor),
                 ClienteNome     = CASE WHEN EXCLUDED.ClienteNome <> '' THEN EXCLUDED.ClienteNome ELSE Xmls.ClienteNome END,
                 EmissorNome     = CASE WHEN EXCLUDED.EmissorNome <> '' THEN EXCLUDED.EmissorNome ELSE Xmls.EmissorNome END,
@@ -444,12 +456,15 @@ internal sealed class ColetorDb
         cmd.Parameters.AddWithValue("@valor",       (object?)valor ?? DBNull.Value);
         cmd.Parameters.AddWithValue("@coletado",    x.ColetadoEm);
         cmd.Parameters.AddWithValue("@atualizado",  x.AtualizadoEm);
+        var temArquivo = !string.IsNullOrWhiteSpace(x.XmlAutorizado) || !string.IsNullOrWhiteSpace(x.XmlCancelamento);
+        cmd.Parameters.AddWithValue("@baixado",     temArquivo ? (object)(x.XmlBaixadoEm ?? DateTime.Now.ToString("s")) : DBNull.Value);
         cmd.ExecuteNonQuery();
     }
 
     public List<XmlRecord> BuscarXmls(string? cnpj, string? tipo, string? status, int? mes, int? ano, int limite = 500, string? emissorCnpj = null, string? busca = null,
                                   string? dataIni = null, string? dataFim = null,
-                                  string? coletaIni = null, string? coletaFim = null)
+                                  string? coletaIni = null, string? coletaFim = null,
+                                  string? arquivo = null, bool incluirXml = true)
     {
         using var conn   = Abrir();
         using var cmd    = conn.CreateCommand();
@@ -462,13 +477,20 @@ internal sealed class ColetorDb
         AdicionarBusca(where, cmd, busca);
         if (!string.IsNullOrWhiteSpace(dataIni)) { where.Add("SUBSTR(DataEmissao, 1, 10) >= @di"); cmd.Parameters.AddWithValue("@di", dataIni); }
         if (!string.IsNullOrWhiteSpace(dataFim)) { where.Add("SUBSTR(DataEmissao, 1, 10) <= @df"); cmd.Parameters.AddWithValue("@df", dataFim); }
-        // Data em que o Coletor baixou o documento pela primeira vez (ColetadoEm não muda nas atualizações)
-        if (!string.IsNullOrWhiteSpace(coletaIni)) { where.Add("SUBSTR(ColetadoEm, 1, 10) >= @ci"); cmd.Parameters.AddWithValue("@ci", coletaIni); }
-        if (!string.IsNullOrWhiteSpace(coletaFim)) { where.Add("SUBSTR(ColetadoEm, 1, 10) <= @cf"); cmd.Parameters.AddWithValue("@cf", coletaFim); }
+        // Data em que o ARQUIVO xml foi baixado para esta máquina (documento sem arquivo não entra nesse filtro)
+        if (!string.IsNullOrWhiteSpace(coletaIni)) { where.Add("SUBSTR(XmlBaixadoEm, 1, 10) >= @ci"); cmd.Parameters.AddWithValue("@ci", coletaIni); }
+        if (!string.IsNullOrWhiteSpace(coletaFim)) { where.Add("SUBSTR(XmlBaixadoEm, 1, 10) <= @cf"); cmd.Parameters.AddWithValue("@cf", coletaFim); }
+        const string tem = "COALESCE(LENGTH(COALESCE(XmlAutorizado, XmlCancelamento)), 0) > 100";
+        if (arquivo == "com") where.Add(tem);
+        else if (arquivo == "sem") where.Add("NOT (" + tem + ")");
         if (mes is not null)  { where.Add("CAST(strftime('%m', DataEmissao) AS INTEGER) = @mes"); cmd.Parameters.AddWithValue("@mes", mes); }
         if (ano is not null)  { where.Add("CAST(strftime('%Y', DataEmissao) AS INTEGER) = @ano"); cmd.Parameters.AddWithValue("@ano", ano); }
 
-        var sql = "SELECT Chave, ClienteCNPJ, ClienteNome, Tipo, Status, Numero, DataEmissao, XmlAutorizado, XmlCancelamento, ColetadoEm, AtualizadoEm, Valor, EmissorNome FROM Xmls";
+        // incluirXml=false: devolve só um marcador ('1') no lugar do conteúdo — listagens não precisam carregar centenas de MB de XML
+        var colXml = incluirXml
+            ? "XmlAutorizado, XmlCancelamento"
+            : "CASE WHEN LENGTH(COALESCE(XmlAutorizado,'')) > 100 THEN '1' END AS XmlAutorizado, CASE WHEN LENGTH(COALESCE(XmlCancelamento,'')) > 100 THEN '1' END AS XmlCancelamento";
+        var sql = "SELECT Chave, ClienteCNPJ, ClienteNome, Tipo, Status, Numero, DataEmissao, " + colXml + ", ColetadoEm, AtualizadoEm, Valor, EmissorNome, XmlBaixadoEm FROM Xmls";
         if (where.Count > 0) sql += " WHERE " + string.Join(" AND ", where);
         sql += " ORDER BY DataEmissao DESC, AtualizadoEm DESC LIMIT @lim";
         cmd.Parameters.AddWithValue("@lim", limite);
@@ -490,7 +512,8 @@ internal sealed class ColetorDb
                 r.IsDBNull(9)  ? "" : r.GetString(9),
                 r.IsDBNull(10) ? "" : r.GetString(10),
                 r.IsDBNull(11) ? null : (decimal?)Convert.ToDecimal(r.GetValue(11)),
-                r.IsDBNull(12) ? "" : r.GetString(12)));
+                r.IsDBNull(12) ? "" : r.GetString(12),
+                r.IsDBNull(13) ? null : r.GetString(13)));
         return result;
     }
 
@@ -705,19 +728,7 @@ internal sealed class ColetorDb
         return result;
     }
 
-    // ── Limpeza local ─────────────────────────────────────────────────────────
-    public int LimparAntigos(int dias)
-    {
-        if (dias <= 0) return 0;
-        using var conn = Abrir();
-        using var cmd  = conn.CreateCommand();
-        cmd.CommandText = $@"
-            DELETE FROM Xmls
-            WHERE DataEmissao < date('now', '-{dias} days')";
-        int n = cmd.ExecuteNonQuery();
-        AtualizarContadores();
-        return n;
-    }
+    // O banco local do XML Coletor NUNCA apaga documentos: a retenção ("dias para apagar") vale só para o monitor online.
 
     public List<string> ListarCNPJs()
     {

@@ -48,6 +48,62 @@ internal sealed class ColetorService : IDisposable
 
     public Task ColetarAgora() => ColetarAsync(forcar: true);
 
+    // ── Pausa global da coleta (vale para os Workers de TODOS os clientes) ───────────────────────
+    /// <summary>Estado da pausa no monitor; null = ainda não consultado / monitor inacessível.</summary>
+    public bool? ColetaPausada { get; private set; }
+    public event Action? PausaChanged;
+
+    /// <summary>Consulta o monitor e atualiza <see cref="ColetaPausada"/>. Retorna null se não conseguiu.</summary>
+    public async Task<bool?> ConsultarPausaAsync()
+    {
+        try
+        {
+            var cfg = _db.LerConfig();
+            if (string.IsNullOrWhiteSpace(cfg.MonitorUrl) || string.IsNullOrWhiteSpace(cfg.AdminPassword)) return null;
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"{cfg.MonitorUrl.TrimEnd('/')}/api/xml/pausa");
+            req.Headers.Add("X-Admin-Password", cfg.AdminPassword);
+            using var resp = await _http.SendAsync(req);
+            // monitor ainda sem a versão com pausa (404) ou senha errada: estado desconhecido
+            if (!resp.IsSuccessStatusCode) return null;
+            using var doc = System.Text.Json.JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+            var p = doc.RootElement.TryGetProperty("pausado", out var pp) && pp.ValueKind == System.Text.Json.JsonValueKind.True;
+            DefinirEstadoPausa(p);
+            return p;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Pausa/libera a coleta no monitor. Retorna null se deu certo, ou a mensagem de erro.</summary>
+    public async Task<string?> DefinirPausaAsync(bool pausar)
+    {
+        try
+        {
+            var cfg = _db.LerConfig();
+            if (string.IsNullOrWhiteSpace(cfg.MonitorUrl) || string.IsNullOrWhiteSpace(cfg.AdminPassword))
+                return "Configure a URL e o Admin Password do monitor.";
+            using var req = new HttpRequestMessage(HttpMethod.Put, $"{cfg.MonitorUrl.TrimEnd('/')}/api/xml/pausa");
+            req.Headers.Add("X-Admin-Password", cfg.AdminPassword);
+            req.Content = JsonContent.Create(new { pausado = pausar });
+            using var resp = await _http.SendAsync(req);
+            if (resp.StatusCode == System.Net.HttpStatusCode.NotFound)
+                return "O monitor (Render) ainda não tem a função de pausa — publique a versão nova do monitor.";
+            if (resp.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+                return "Admin Password recusada pelo monitor.";
+            if (!resp.IsSuccessStatusCode) return $"Monitor respondeu {(int)resp.StatusCode}.";
+            DefinirEstadoPausa(pausar);
+            Atualizar(pausar ? "Coleta PAUSADA — os Workers param no próximo ciclo (até 15 min)" : "Coleta liberada — os Workers retomam no próximo ciclo");
+            return null;
+        }
+        catch (Exception ex) { return "Sem conexão com o monitor: " + ex.Message; }
+    }
+
+    private void DefinirEstadoPausa(bool p)
+    {
+        if (ColetaPausada == p) return;
+        ColetaPausada = p;
+        PausaChanged?.Invoke();
+    }
+
     public async Task<int> ColetarClienteAsync(string cnpj, DateTime dataInicio, DateTime dataFim)
     {
         var cfg = _db.LerConfig();
@@ -81,6 +137,7 @@ internal sealed class ColetorService : IDisposable
                 var items   = root.TryGetProperty("items",   out var ip) ? ip.EnumerateArray().ToList() : new List<System.Text.Json.JsonElement>();
                 var paginas = root.TryGetProperty("paginas", out var pp) ? pp.GetInt32() : 1;
 
+                var lote = new List<XmlRecord>();
                 foreach (var item in items)
                 {
                     var itemCnpj = item.TryGetString("ClienteCNPJ") ?? item.TryGetString("clienteCNPJ") ?? "";
@@ -108,10 +165,10 @@ internal sealed class ColetorService : IDisposable
                         DateTime.Now.ToString("s"),
                         DateTime.Now.ToString("s"),
                         EmissorNome: item.TryGetString("EmissorNome") ?? item.TryGetString("emissorNome") ?? "");
-                    _db.UpsertXml(rec);
-                    SalvarXmlEmDisco(cfg.PastaDestino, rec);
-                    total++;
+                    lote.Add(rec);
                 }
+
+                total += await GravarLoteAsync(url, cfg, lote);
 
                 if (pagina >= paginas) break;
                 pagina++;
@@ -150,6 +207,8 @@ internal sealed class ColetorService : IDisposable
         try
         {
             Atualizar("Coletando XMLs...");
+            await ConsultarPausaAsync();
+            SemArquivoUltimaColeta = 0;
             var total = await ColetarXmlsAsync(cfg);
 
             _db.AtualizarContadores();
@@ -161,7 +220,7 @@ internal sealed class ColetorService : IDisposable
             if (cfg.RetencaoDias > 0)
                 await AtualizarRetencaoRenderAsync(cfg);
 
-            Atualizar($"OK — {total} XMLs coletados | Total local: {TotalLocal}");
+            Atualizar($"OK — {total} XMLs baixados" + (SemArquivoUltimaColeta > 0 ? $" ({SemArquivoUltimaColeta} sem arquivo no monitor)" : "") + $" | Total local: {TotalLocal}");
             ColetaConcluida?.Invoke();
 
             // Verifica atualização 1× por dia
@@ -216,6 +275,7 @@ internal sealed class ColetorService : IDisposable
                 var items   = root.TryGetProperty("items",   out var ip) ? ip.EnumerateArray().ToList() : new List<JsonElement>();
                 var paginas = root.TryGetProperty("paginas", out var pp) ? pp.GetInt32() : 1;
 
+                var lote = new List<XmlRecord>();
                 foreach (var item in items)
                 {
                     var chave = item.TryGetString("Chave") ?? item.TryGetString("chave");
@@ -242,16 +302,84 @@ internal sealed class ColetorService : IDisposable
                         DateTime.Now.ToString("s"),
                         DateTime.Now.ToString("s"),
                         EmissorNome: item.TryGetString("EmissorNome") ?? item.TryGetString("emissorNome") ?? "");
-                    _db.UpsertXml(rec);
-                    SalvarXmlEmDisco(cfg.PastaDestino, rec);
-                    total++;
+                    lote.Add(rec);
                 }
+
+                total += await GravarLoteAsync(url, cfg, lote);
 
                 if (pagina >= paginas) break;
                 pagina++;
             }
         }
         return total;
+    }
+
+    /// <summary>Documentos que o monitor listou mas cujo arquivo xml não está disponível (ou falhou o download) na última coleta.</summary>
+    public int SemArquivoUltimaColeta { get; private set; }
+
+    /// <summary>
+    /// A listagem do monitor (/api/xmls) NÃO traz o conteúdo do xml — ele só sai por /api/xmls/{chave}/download.
+    /// Aqui o arquivo é baixado de verdade (em paralelo), gravado no banco/disco e só então a data de download é registrada.
+    /// Retorna quantos documentos tiveram o arquivo gravado.
+    /// </summary>
+    private async Task<int> GravarLoteAsync(string url, ConfigRecord cfg, List<XmlRecord> lote)
+    {
+        if (lote.Count == 0) return 0;
+        using var limite = new SemaphoreSlim(6);
+        var prontos = await Task.WhenAll(lote.Select(async rec =>
+        {
+            if (!string.IsNullOrWhiteSpace(rec.XmlAutorizado ?? rec.XmlCancelamento)) return rec;
+            await limite.WaitAsync();
+            try
+            {
+                var xml = await BaixarArquivoAsync(url, cfg.AdminPassword, rec.Chave);
+                if (xml == null) return rec;   // sem arquivo no monitor (404) ou erro de rede — tenta de novo na próxima coleta
+                var agora = DateTime.Now.ToString("s");
+                // o monitor devolve UM arquivo: o evento de cancelamento (nota cancelada) ou o autorizado
+                return EhEventoCancelamento(xml)
+                    ? rec with { XmlCancelamento = xml, XmlBaixadoEm = agora }
+                    : rec with { XmlAutorizado   = xml, XmlBaixadoEm = agora };
+            }
+            finally { limite.Release(); }
+        }));
+
+        int gravados = 0;
+        foreach (var rec in prontos)
+        {
+            _db.UpsertXml(rec);
+            if (!string.IsNullOrWhiteSpace(rec.XmlAutorizado ?? rec.XmlCancelamento))
+            {
+                SalvarXmlEmDisco(cfg.PastaDestino, rec);
+                gravados++;
+            }
+        }
+        SemArquivoUltimaColeta += prontos.Length - gravados;
+        return gravados;
+    }
+
+    private static bool EhEventoCancelamento(string xml) =>
+        xml.Contains("procEventoNFe", StringComparison.Ordinal) || xml.Contains("<retEvento", StringComparison.Ordinal) ||
+        xml.Contains("<evCancNFe", StringComparison.Ordinal)   || xml.Contains("<tpEvento>110111", StringComparison.Ordinal);
+
+    private async Task<string?> BaixarArquivoAsync(string url, string senha, string chave)
+    {
+        // Monitor sem ADMIN_PASSWORD configurada só aceita o cabeçalho presente e VAZIO; com senha, aceita a senha.
+        // Tenta primeiro com a senha configurada e, se vier 401, com o cabeçalho vazio.
+        foreach (var valor in new[] { senha ?? "", "" }.Distinct())
+        {
+            try
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Get, $"{url}/api/xmls/{Uri.EscapeDataString(chave)}/download");
+                req.Headers.TryAddWithoutValidation("X-Admin-Password", valor);
+                using var resp = await _http.SendAsync(req);
+                if (resp.StatusCode == System.Net.HttpStatusCode.Unauthorized) continue;
+                if (!resp.IsSuccessStatusCode) return null;
+                var xml = await resp.Content.ReadAsStringAsync();
+                return xml.Length > 100 ? xml : null;
+            }
+            catch { return null; }
+        }
+        return null;
     }
 
     // {PastaDestino}\{ClienteCNPJ}\vendas\{EmissorCNPJ}\Vendas\{MM_AAAA}\{chave}.xml

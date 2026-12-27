@@ -26,6 +26,7 @@ internal sealed class TabConfig : UserControl
     private readonly CheckBox _chkStartup = new();
     private readonly Button   _btnSalvar  = new();
     private readonly Button   _btnColetar = new();
+    private readonly Button   _btnPausa   = new();
     private readonly Label    _lblDbPath  = new();
 
     public TabConfig(ColetorDb db, ColetorService svc)
@@ -192,8 +193,35 @@ internal sealed class TabConfig : UserControl
         _btnColetar.Margin    = new Padding(10, 0, 0, 0);
         _btnColetar.Click    += async (_, _) => await _svc.ColetarAgora();
 
+        _btnPausa.Text      = "⏸ Pausar coleta";
+        _btnPausa.Width     = 170;
+        _btnPausa.Height    = 34;
+        _btnPausa.FlatStyle = FlatStyle.Flat;
+        _btnPausa.BackColor = Color.FromArgb(75, 85, 99);
+        _btnPausa.ForeColor = Color.White;
+        _btnPausa.Font      = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+        _btnPausa.Margin    = new Padding(10, 0, 0, 0);
+        _btnPausa.Click    += async (_, _) =>
+        {
+            if (FindForm() is FormPrincipal f) await f.AlternarPausaAsync();
+        };
+        _svc.PausaChanged += () =>
+        {
+            try
+            {
+                BeginInvoke(() =>
+                {
+                    var p = _svc.ColetaPausada == true;
+                    _btnPausa.Text      = p ? "▶ Liberar coleta" : "⏸ Pausar coleta";
+                    _btnPausa.BackColor = p ? Color.FromArgb(192, 86, 33) : Color.FromArgb(75, 85, 99);
+                });
+            }
+            catch { }
+        };
+
         btns.Controls.Add(_btnSalvar);
         btns.Controls.Add(_btnColetar);
+        btns.Controls.Add(_btnPausa);
         pnl.Controls.Add(btns);
 
         scroll.Controls.Add(pnl);
