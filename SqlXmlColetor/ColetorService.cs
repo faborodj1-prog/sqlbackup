@@ -60,9 +60,7 @@ internal sealed class ColetorService : IDisposable
         {
             var cfg = _db.LerConfig();
             if (string.IsNullOrWhiteSpace(cfg.MonitorUrl) || string.IsNullOrWhiteSpace(cfg.AdminPassword)) return null;
-            using var req = new HttpRequestMessage(HttpMethod.Get, $"{cfg.MonitorUrl.TrimEnd('/')}/api/xml/pausa");
-            req.Headers.Add("X-Admin-Password", cfg.AdminPassword);
-            using var resp = await _http.SendAsync(req);
+            using var resp = await EnviarAdminAsync(cfg, HttpMethod.Get, "/api/xml/pausa", null);
             // monitor ainda sem a versão com pausa (404) ou senha errada: estado desconhecido
             if (!resp.IsSuccessStatusCode) return null;
             using var doc = System.Text.Json.JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
@@ -81,10 +79,7 @@ internal sealed class ColetorService : IDisposable
             var cfg = _db.LerConfig();
             if (string.IsNullOrWhiteSpace(cfg.MonitorUrl) || string.IsNullOrWhiteSpace(cfg.AdminPassword))
                 return "Configure a URL e o Admin Password do monitor.";
-            using var req = new HttpRequestMessage(HttpMethod.Put, $"{cfg.MonitorUrl.TrimEnd('/')}/api/xml/pausa");
-            req.Headers.Add("X-Admin-Password", cfg.AdminPassword);
-            req.Content = JsonContent.Create(new { pausado = pausar });
-            using var resp = await _http.SendAsync(req);
+            using var resp = await EnviarAdminAsync(cfg, HttpMethod.Put, "/api/xml/pausa", new { pausado = pausar });
             if (resp.StatusCode == System.Net.HttpStatusCode.NotFound)
                 return "O monitor (Render) ainda não tem a função de pausa — publique a versão nova do monitor.";
             if (resp.StatusCode == System.Net.HttpStatusCode.Unauthorized)
@@ -95,6 +90,25 @@ internal sealed class ColetorService : IDisposable
             return null;
         }
         catch (Exception ex) { return "Sem conexão com o monitor: " + ex.Message; }
+    }
+
+    /// <summary>
+    /// Chamada administrativa ao monitor. Tenta a senha configurada e, se vier 401, o cabeçalho vazio
+    /// (monitor sem ADMIN_PASSWORD definida só aceita o cabeçalho presente e vazio).
+    /// </summary>
+    private async Task<HttpResponseMessage> EnviarAdminAsync(ConfigRecord cfg, HttpMethod metodo, string caminho, object? corpo)
+    {
+        HttpResponseMessage? resp = null;
+        foreach (var senha in new[] { cfg.AdminPassword ?? "", "" }.Distinct())
+        {
+            resp?.Dispose();
+            using var req = new HttpRequestMessage(metodo, cfg.MonitorUrl.TrimEnd('/') + caminho);
+            req.Headers.TryAddWithoutValidation("X-Admin-Password", senha);
+            if (corpo != null) req.Content = JsonContent.Create(corpo);
+            resp = await _http.SendAsync(req);
+            if (resp.StatusCode != System.Net.HttpStatusCode.Unauthorized) return resp;
+        }
+        return resp!;
     }
 
     private void DefinirEstadoPausa(bool p)
