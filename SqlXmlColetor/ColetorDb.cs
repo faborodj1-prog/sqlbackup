@@ -448,7 +448,8 @@ internal sealed class ColetorDb
     }
 
     public List<XmlRecord> BuscarXmls(string? cnpj, string? tipo, string? status, int? mes, int? ano, int limite = 500, string? emissorCnpj = null, string? busca = null,
-                                  string? dataIni = null, string? dataFim = null)
+                                  string? dataIni = null, string? dataFim = null,
+                                  string? coletaIni = null, string? coletaFim = null)
     {
         using var conn   = Abrir();
         using var cmd    = conn.CreateCommand();
@@ -461,6 +462,9 @@ internal sealed class ColetorDb
         AdicionarBusca(where, cmd, busca);
         if (!string.IsNullOrWhiteSpace(dataIni)) { where.Add("SUBSTR(DataEmissao, 1, 10) >= @di"); cmd.Parameters.AddWithValue("@di", dataIni); }
         if (!string.IsNullOrWhiteSpace(dataFim)) { where.Add("SUBSTR(DataEmissao, 1, 10) <= @df"); cmd.Parameters.AddWithValue("@df", dataFim); }
+        // Data em que o Coletor baixou o documento pela primeira vez (ColetadoEm não muda nas atualizações)
+        if (!string.IsNullOrWhiteSpace(coletaIni)) { where.Add("SUBSTR(ColetadoEm, 1, 10) >= @ci"); cmd.Parameters.AddWithValue("@ci", coletaIni); }
+        if (!string.IsNullOrWhiteSpace(coletaFim)) { where.Add("SUBSTR(ColetadoEm, 1, 10) <= @cf"); cmd.Parameters.AddWithValue("@cf", coletaFim); }
         if (mes is not null)  { where.Add("CAST(strftime('%m', DataEmissao) AS INTEGER) = @mes"); cmd.Parameters.AddWithValue("@mes", mes); }
         if (ano is not null)  { where.Add("CAST(strftime('%Y', DataEmissao) AS INTEGER) = @ano"); cmd.Parameters.AddWithValue("@ano", ano); }
 

@@ -132,6 +132,7 @@ internal sealed partial class LocalWebServer
         var status  = q["status"]  ?? "";
         var emissor = q["emissor"] ?? "";
         var busca   = q["q"]       ?? "";
+        static string? Dia(string? s) => DateTime.TryParseExact(s, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) ? d.ToString("yyyy-MM-dd") : null;
 
         var all = _db.BuscarXmls(
             string.IsNullOrEmpty(cnpj)    ? null : cnpj,
@@ -141,7 +142,8 @@ internal sealed partial class LocalWebServer
             ano > 0 ? ano : null,
             100_000,
             string.IsNullOrEmpty(emissor) ? null : emissor,
-            string.IsNullOrWhiteSpace(busca) ? null : busca);
+            string.IsNullOrWhiteSpace(busca) ? null : busca,
+            coletaIni: Dia(q["coletaDe"]), coletaFim: Dia(q["coletaAte"]));
 
         all = Ordenar(all, q["sort"], q["dir"] == "desc");
 
@@ -170,6 +172,7 @@ internal sealed partial class LocalWebServer
             "emicnpj" => Ord(lista, Emi, cmp, desc),
             "emissor" => Ord(lista, x => !string.IsNullOrEmpty(x.EmissorNome) ? x.EmissorNome : x.ClienteNome, cmp, desc),
             "status"  => Ord(lista, x => x.Status, cmp, desc),
+            "coletado"=> Ord(lista, x => x.ColetadoEm, StringComparer.Ordinal, desc),
             "valor"   => desc ? lista.OrderByDescending(x => x.Valor ?? decimal.MinValue) : lista.OrderBy(x => x.Valor ?? decimal.MaxValue),
             _         => null,
         };
@@ -193,6 +196,7 @@ internal sealed partial class LocalWebServer
         numero      = x.Numero,
         dataEmissao = x.DataEmissao,
         valor       = x.Valor,
+        coletadoEm  = x.ColetadoEm,
         temXml      = x.XmlAutorizado != null || x.XmlCancelamento != null,
         temCancelamento = !string.IsNullOrEmpty(x.XmlCancelamento),
     };
@@ -324,7 +328,7 @@ header .sub{font-size:.8rem;color:#718096;margin-top:2px}
 .sbar button{background:#2d3748;border:none;color:#90cdf4;padding:4px 10px;border-radius:4px;cursor:pointer;font-size:.78rem}
 .sbar button:hover{background:#3a4a5e}.sbar .sep{opacity:.3}
 .tbl-wrap{overflow-x:auto}
-table{width:100%;min-width:1500px;border-collapse:collapse;table-layout:fixed}
+table{width:100%;min-width:1640px;border-collapse:collapse;table-layout:fixed}
 thead{background:#1e2130;position:sticky;top:0;z-index:1}
 th.ord{cursor:pointer;user-select:none}th.ord:hover{color:#90cdf4}th.ord i{font-style:normal;margin-left:4px;color:#63b3ed}
 th{overflow:hidden;text-overflow:ellipsis;padding:10px 12px;text-align:left;font-size:.78rem;color:#718096;font-weight:500;border-bottom:1px solid #2d3748;white-space:nowrap}
@@ -389,6 +393,10 @@ tr:hover td{background:#1e2130}
     <option value='10'>Out</option><option value='11'>Nov</option><option value='12'>Dez</option>
   </select>
   <input type='number' id='fAno' placeholder='Ano' style='width:80px'>
+  <span style='font-size:.78rem;color:#a0aec0'>Coletado de</span>
+  <input type='date' id='fColDe' title='Data da coleta (inicial)'>
+  <span style='font-size:.78rem;color:#a0aec0'>at&#233;</span>
+  <input type='date' id='fColAte' title='Data da coleta (final)'>
   <button onclick='buscar(1)'>Filtrar</button>
   <button class='btn-sec' onclick='limparFiltros()'>Limpar</button>
   <button class='btn-col' id='btnColetar' onclick='coletar()'>&#8659; Coletar Agora</button>
@@ -399,7 +407,7 @@ tr:hover td{background:#1e2130}
 <table>
   <colgroup>
     <col style='width:92px'><col style='width:72px'><col style='width:104px'><col style='width:330px'>
-    <col style='width:150px'><col><col style='width:104px'><col style='width:120px'><col style='width:230px'>
+    <col style='width:150px'><col><col style='width:104px'><col style='width:120px'><col style='width:140px'><col style='width:230px'>
   </colgroup>
   <thead><tr>
     <th class='ord' data-c='data'    style='white-space:nowrap'>Data<i></i></th>
@@ -410,6 +418,7 @@ tr:hover td{background:#1e2130}
     <th class='ord' data-c='emissor'>Emissor<i></i></th>
     <th class='ord' data-c='status'>Status<i></i></th>
     <th class='ord' data-c='valor'   style='text-align:right;white-space:nowrap'>Valor<i></i></th>
+    <th class='ord' data-c='coletado' style='white-space:nowrap'>Coletado em<i></i></th>
     <th></th>
   </tr></thead>
   <tbody id='tb'></tbody>
@@ -424,6 +433,11 @@ let _p = 1, _pp = 1, _sort = '', _dir = 'asc';
 
 const fmtCnpj = s => s && s.length === 14
   ? s.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5') : (s || '&#8212;');
+const fmtDataHora = s => {
+  if (!s) return '&#8212;';
+  const d = new Date(s);
+  return isNaN(d.getTime()) ? s : d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+};
 const fmtData = s => {
   if (!s) return '&#8212;';
   const d = new Date(s.includes('T') ? s : s + 'T00:00:00');
@@ -477,6 +491,9 @@ async function buscar(pag) {
   if (sts)     p.set('status', sts);
   if (mes)     p.set('mes', mes);
   if (ano)     p.set('ano', ano);
+  const cDe = document.getElementById('fColDe').value, cAte = document.getElementById('fColAte').value;
+  if (cDe)     p.set('coletaDe', cDe);
+  if (cAte)    p.set('coletaAte', cAte);
   if (_sort)   { p.set('sort', _sort); p.set('dir', _dir); }
   try {
     const d = await (await fetch(`${B}/api/xmls?` + p)).json();
@@ -509,6 +526,7 @@ function renderTabela(items) {
           title='${x.emissorNome || x.clienteNome}'>${x.emissorNome || x.clienteNome || '&#8212;'}</td>
       <td><span class='badge ${x.status === 'Autorizado' ? 'ba' : x.status === 'Pendente' ? 'bp' : x.status === 'Inutilizada' ? 'bi' : 'bc'}'>${x.status}</span></td>
       <td style='text-align:right;white-space:nowrap'>${fmtValor(x.valor)}</td>
+      <td style='white-space:nowrap;font-size:.8rem'>${fmtDataHora(x.coletadoEm)}</td>
       <td style='white-space:nowrap'>
         <button class='btn-dl' ${x.temXml ? '' : 'disabled'} onclick='ver(${JSON.stringify(x.chave)})'>&#128065; Ver</button>
         <button class='btn-dl' ${x.temXml ? '' : 'disabled'} onclick='baixar(${JSON.stringify(x.chave)})'>&#8595; XML</button>
@@ -541,6 +559,7 @@ function baixar(chave, canc) { window.open(`${B}/api/xmls/${encodeURIComponent(c
 function limparFiltros() {
   ['fTipo','fSts','fMes'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('fAno').value = '';
+  document.getElementById('fColDe').value = ''; document.getElementById('fColAte').value = '';
   busca.limpar();
   buscar(1);
 }

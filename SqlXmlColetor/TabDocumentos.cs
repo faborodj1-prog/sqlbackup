@@ -17,6 +17,8 @@ internal sealed class TabDocumentos : UserControl
     private readonly Button       _btnBaixarZip = new();
     private readonly Label        _lblInfo    = new();
     private readonly TextBox      _txtBusca   = new();
+    private readonly DateTimePicker _dtColDe  = new() { Format = DateTimePickerFormat.Short, ShowCheckBox = true, Checked = false, Width = 112 };
+    private readonly DateTimePicker _dtColAte = new() { Format = DateTimePickerFormat.Short, ShowCheckBox = true, Checked = false, Width = 112 };
     private readonly System.Windows.Forms.Timer _tBusca = new() { Interval = 350 };
 
     private List<XmlRecord> _resultados = new();
@@ -179,6 +181,15 @@ internal sealed class TabDocumentos : UserControl
             FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(55, 48, 163), ForeColor = Color.White, Font = new Font("Segoe UI", 9f),
         };
         btnRel.Click += (_, _) => JanelaWeb.AbrirRelatorios();
+        // Filtro pela data da coleta (quando o Coletor baixou o documento) — marque a caixinha para ativar
+        var lblCol = CriarLabel("Coletado de:"); lblCol.Location = new Point(620, 12);
+        _dtColDe.Location  = new Point(700, 8);
+        var lblAte = CriarLabel("até:");         lblAte.Location = new Point(820, 12);
+        _dtColAte.Location = new Point(850, 8);
+        _dtColDe.ValueChanged  += (_, _) => Buscar();
+        _dtColAte.ValueChanged += (_, _) => Buscar();
+        searchBar.Controls.Add(lblCol); searchBar.Controls.Add(_dtColDe);
+        searchBar.Controls.Add(lblAte); searchBar.Controls.Add(_dtColAte);
         searchBar.Controls.Add(lblBusca);
         searchBar.Controls.Add(_txtBusca);
         searchBar.Controls.Add(btnRel);
@@ -218,7 +229,10 @@ internal sealed class TabDocumentos : UserControl
         int? ano   = _cmbAno.SelectedItem?.ToString() is "(Todos)" or null ? null : int.Parse(_cmbAno.SelectedItem!.ToString()!);
 
         _resultados = _db.BuscarXmls(cnpj, tipo, status, mes, ano, 1000, null,
-                                     string.IsNullOrWhiteSpace(_txtBusca.Text) ? null : _txtBusca.Text);
+                                     string.IsNullOrWhiteSpace(_txtBusca.Text) ? null : _txtBusca.Text,
+                                     null, null,
+                                     _dtColDe.Checked  ? _dtColDe.Value.ToString("yyyy-MM-dd")  : null,
+                                     _dtColAte.Checked ? _dtColAte.Value.ToString("yyyy-MM-dd") : null);
         Preencher();
     }
 

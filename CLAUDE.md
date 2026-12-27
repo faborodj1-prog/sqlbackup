@@ -286,6 +286,8 @@ com o emissor já selecionado (filtro some, vira etiqueta "Emissor único"). JS 
 
 **Ordenação por cabeçalho**: clique em qualquer coluna (A-Z / Z-A, sem acento/caixa; número, data e valor ordenam como tal). Painel web: no servidor (`Ordenar()` em `LocalWebServer.cs`, params `sort`/`dir` de `/api/xmls`) para valer em todas as páginas. Abas Documentos e Clientes (WinForms): `OrdenarPor()` / `Recarregar()`; a aba Documentos ordena a própria lista `_resultados` para manter o vínculo linha→registro dos botões de baixar.
 
+**Data da coleta**: coluna "Coletado em" e filtro "Coletado de / até" (painel web: params `coletaDe`/`coletaAte` de `/api/xmls`; aba Documentos WinForms: seletores com caixinha). `Xmls.ColetadoEm` é a 1ª vez que o Coletor baixou o documento (o upsert não atualiza), não a última sincronização.
+
 **Relatórios** (`http://localhost:5100/relatorios`, botão "📊 Relatórios" no painel e na aba Documentos): modelo do sistema
 Infototal — Analítico, Sintético, Dia a Dia, Dia a Dia Sintético, Agrupado por Item. Saídas: tela, impressão, **PDF** (PDFsharp-GDI),
 **Excel** (.xlsx escrito à mão, sem dependência; números reais). Arquitetura em `SqlXmlColetor\Relatorios\`:
